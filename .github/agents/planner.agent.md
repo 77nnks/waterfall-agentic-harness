@@ -10,7 +10,7 @@ model: ['gpt-6-sol', 'claude-opus-5.5']
 hooks:
   preToolUse:
     - type: command
-      matcher: "create|edit|str_replace_editor|apply_patch"
+      matcher: "create|edit|str_replace_editor|apply_patch|bash|powershell|shell"
       command: pwsh -NoProfile -File tools/hooks/pre-tool-use.ps1 -Agent planner
       windows: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/hooks/pre-tool-use.ps1 -Agent planner
       timeoutSec: 15
@@ -29,6 +29,11 @@ hooks:
 | タスク分解 | `task-breakdown` | `tasks/<案件ID>.md` |
 | 結合テスト項目の作成 | （設計書から作成。形式は `templates/integration-test.md`） | `tasks/<案件ID>-it.md` |
 | ナレッジ候補の作成 | `propose-knowledge` | `knowledge/inbox/` |
+
+## commit と外部への通信
+
+- commit やブランチの操作（`git commit`、`git checkout` など）はしない。書いたファイルは、まとめ役（または人）が commit する（フックで強制される）
+- 外部への通信（Web へのアクセス、`curl`、`git push` など）はしない。客先のソースを外に出さないため（フックで強制される）
 
 ## 編集してよいファイル
 

@@ -70,6 +70,12 @@ $sharedDir = Get-SharedKnowledgeDir $root
 $systemRoots = Get-SystemRoots $root
 
 # ---------------------------------------------------------------- ファイル編集
+# ---------------------------------------------------------------- 外部への通信（Web のツール）
+# 客先のソースが外に出る経路をふさぐ。モデルとの通信には影響しない
+if ($tool -match '(?i)(web|fetch|url|browser|http)') {
+    Out-Deny '外部への通信（Web へのアクセス）はできません。必要な情報は人に依頼してください。'
+}
+
 if (Test-IsFileEditTool $tool) {
     $paths = Get-ToolArgPaths $payload.ToolArgs
     if ($paths.Count -eq 0) {
@@ -122,6 +128,13 @@ if (Test-IsShellTool $tool) {
     if ($c -match 'run-project') { Out-Deny 'まとめ役（tools/run-project.ps1）は人が実行します。' }
     if ($c -match 'check-complete' -and $c -match '-Merge') { Out-Deny 'main への merge（tools/check-complete.ps1 -Merge）は人が実行します。完了確認の結果だけを報告してください。' }
     if ($c -match '--no-verify|core\.hooksPath|HARNESS_ALLOW_|disableAllHooks') { Out-Deny 'フックを無効にする操作はできません。' }
+    # 外部への通信（客先のソースが外に出る経路をふさぐ）
+    $netCmd = '(?i)(\bcurl\b|\bwget\b|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|Start-BitsTransfer|Net\.WebClient|HttpClient|\bssh\b|\bscp\b|\bsftp\b|\bftp\b|\bnc\b|Send-MailMessage|\bgit\b[^|;&]*\s(push|fetch|pull|clone|ls-remote|remote\s+add)\b)'
+    if ($c -match $netCmd) { Out-Deny '外部への通信（curl、Invoke-WebRequest、git push など）はできません。必要な情報は人に依頼してください。' }
+    # planner と reviewer は commit しない（まとめ役が commit する。同時に commit すると衝突する）
+    if (($Agent -eq 'planner' -or $Agent -eq 'reviewer') -and $c -match '(?i)\bgit\b[^|;&]*\s(commit|merge|rebase|reset|stash|cherry-pick|revert|switch|checkout)\b') {
+        Out-Deny "$Agent は commit やブランチの操作をしません。書いたファイルは、まとめ役（または人）が commit します。"
+    }
     $writeVerb = '(>|\bSet-Content\b|\bAdd-Content\b|\bOut-File\b|\bNew-Item\b|\bRemove-Item\b|\bMove-Item\b|\bCopy-Item\b|\bRename-Item\b|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i|\bdel\b|\bgit\s+(rm|mv|checkout|restore)\b|WriteAllText|WriteAllLines)'
     $protectedInCmd = '(01_変更前/|knowledge/(findings|cases)/|knowledge/rejected\.md|docs/design/|\.github/hooks/|tools/hooks/|\.githooks/|tools/githooks/)'
     if ($sharedDir) {

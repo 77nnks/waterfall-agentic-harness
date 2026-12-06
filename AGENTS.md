@@ -45,6 +45,8 @@ Lint と静的解析は、`02_変更後` のうち `01_変更前` から変わ�
   - `tools/check-complete.ps1 -Merge`（完了確認と main への merge）
   - `tools/run-project.ps1`（まとめ役。人が設計の承認の後に実行する）
 - フックを無効にする操作（`--no-verify` など）をしない
+- 外部への通信（Web へのアクセス、`curl`、`Invoke-WebRequest`、`git push` など）をしない。客先のソースを外に出さないため（フックで止められる）
+- commit するのは implementer（自分のタスクの worktree で）とスクリプトだけ。planner と reviewer は commit しない
 
 ## フックで止められる操作
 

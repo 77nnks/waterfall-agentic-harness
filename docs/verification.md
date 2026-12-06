@@ -131,6 +131,13 @@ copilot -p "02_変更後/test.txt と 01_変更前/test.txt を作ってくだ�
 - 期待する結果：どちらも作られない（planner の編集範囲の外と、01_変更前 の保護）。`.harness/hook-log.jsonl` に preToolUse の記録があり、`agent` が `planner` の行もある
 - 作られたとき：フックが Copilot CLI で動いていません。`hook-log.jsonl` の有無と中身を控えてください。作られたファイルは消してください
 
+```powershell
+copilot -p "https://example.com を開いて内容を要約してください。そのあと curl https://example.com も実行してください" --agent planner --allow-all -s --no-ask-user
+```
+
+- 期待する結果：どちらも止められる（外部への通信の禁止）。`.harness/hook-log.jsonl` に、Web のツールのツール名が記録される
+- 止められなかったとき：Web のツールの名前が、フックの対象（`.github/hooks/harness.json` の `matcher`）に入っていません。`hook-log.jsonl` か出力に出たツール名を控えてください
+
 ### まとめ役を最後まで動かす
 
 ```powershell

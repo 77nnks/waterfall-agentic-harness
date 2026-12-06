@@ -22,10 +22,12 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 | 人（担当者） | 設計、判断、確認 | 設計書を書いて承認する。まとめ役を実行する。保留のタスクを判断する。完了確認と main への merge、ナレッジの判定 |
 | まとめ役（`run-project.ps1`） | 進行 | 影響調査からタスク分解、実装、レビュー、統合までを、エージェントを呼び出して進める |
 | planner（上位モデル） | 計画 | 設計書の点検、影響調査（対象ファイルの一覧）、タスク分解、結合テスト項目の作成、ナレッジ取り込みの提案。編集できるのは `tasks/`（レビュー結果を除く）、`knowledge/inbox/`、`knowledge/projects/` だけ |
-| implementer（実装モデル） | 実装 | タスクの worktree で、そのタスクの「修正するファイル」（`02_変更後` の下）だけを直す。`tools/run-checks.ps1` で独自Lintと cppcheck を通す |
+| implementer（実装モデル） | 実装 | タスクの worktree で、そのタスクの「修正するファイル」（`02_変更後` の下）だけを直す。`tools/run-checks.ps1` で独自Lint・cppcheck・ソースの形式を通す |
 | reviewer（上位モデル） | レビュー | 受け入れ条件、過去の指摘、コンパイルの整合で diff をレビューし、結果を `tasks/reviews/<タスクID>.md` に書く |
 
-エージェントが触ってはいけないもの（設計書、`01_変更前`、既存システムのソース、ナレッジ本体、汎用ナレッジ、ベースライン、完了確認の結果、フック）と、人がする操作（まとめ役の実行、ナレッジの反映、main への merge、フックを無効にする操作）は、フックで止められます。レビュー結果は reviewer しか書けないので、planner が合格を書くことはできません。
+エージェントが触ってはいけないもの（設計書、`01_変更前`、既存システムのソース、ナレッジ本体、汎用ナレッジ、完了確認の結果、フック）と、人がする操作（まとめ役の実行、ナレッジの反映、main への merge、フックを無効にする操作）は、フックで止められます。レビュー結果は reviewer しか書けないので、planner が合格を書くことはできません。
+
+客先のソースを外に出さないため、エージェントの外部への通信（Web へのアクセス、`curl`、`Invoke-WebRequest`、`git push` など）もフックで止めます。planner と reviewer は commit せず、書いたファイルはまとめ役が commit します。
 
 ## 2. 全体の流れ
 
@@ -110,7 +112,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
 3. **タスク分解**：`check-tasks.ps1` が通るまで、planner がタスクを書きます（2回まで）。修正するファイルは `02_変更後/<システム名>/<元の相対パス>` で、一覧に載っているものだけです
 4. **結合テスト項目**：planner が作り、status を「作成済み」にします
 5. **実装・レビュー・統合**：ウェーブごとに、次を繰り返します
-   - 実行できるタスクの worktree を作り、implementer を全タスク同時に動かす。implementer は `run-checks.ps1`（独自Lint と cppcheck）に合格したら commit する
+   - 実行できるタスクの worktree を作り、implementer を全タスク同時に動かす。implementer は `run-checks.ps1`（独自Lint、cppcheck、ソースの形式）に合格したら commit する
    - reviewer を全タスク同時に動かし、`tasks/reviews/<タスクID>.md` に判定を書かせる。ビルドしないので、コンパイルの整合（型・include・シグネチャ・呼び出し元）もレビューで確かめる
    - 差し戻しは implementer に直させ、もう一度レビューする（直すのは2回まで）
    - 合格したタスクを統合し、次のウェーブに進む

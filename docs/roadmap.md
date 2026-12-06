@@ -107,6 +107,16 @@
 
 修正コメントの書式は仮です。現場の決まりが分かったら `lint/change-marker.json` を書き換えます。
 
+## 第2.12段階（済）：全体の再点検
+
+| 内容 | 置き場所 |
+|---|---|
+| エージェントの外部への通信（Web のツール、curl、Invoke-WebRequest、git push・fetch など）をフックで止める | `tools/hooks/pre-tool-use.ps1`、`.github/hooks/harness.json` |
+| planner と reviewer は commit・ブランチ操作をしない（まとめ役の commit と衝突しないため） | `tools/hooks/pre-tool-use.ps1`、agent ファイル |
+| 新しく作るファイルの文字コード・改行は、同じフォルダの既存のファイルに合わせる（確認つき） | `tools/lint/check-source.ps1` |
+| 同時に動かすエージェントの数の上限を設定できる（既定は上限なし） | `.harness/config.json` の `agent.maxParallel` |
+| 古い記述（ソースの形式のチェック、ベースライン、計画の承認）を整理 | 各ドキュメント |
+
 ## 第3段階：運用と測定
 
 - 基準タスクを決め、`report-metrics.ps1` で合格率と再実行の回数を比べる運用を始める

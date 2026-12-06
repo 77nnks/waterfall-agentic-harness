@@ -16,7 +16,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 | `add-system.ps1` | 既存システムのソースの場所（システム名とフォルダ）を `.harness/config.json` に登録する（PCごと） | 人 |
 | `run-project.ps1` | まとめ役。設計の承認の後に、影響調査・コピー・タスク分解・結合テスト項目・実装・レビュー・統合までを Copilot CLI で自動で進める。一時的な失敗は1回やり直す。`-Retry <タスクID>` で保留のタスクを再開 | **人のみ** |
 | `copy-sources.ps1` | 対象ファイルの一覧（`tasks/<案件ID>-files.md`）に従って、既存システムから `01_変更前`・`02_変更後` にコピーし、コピー元・更新日時・SHA256 を `01_変更前/コピー記録.csv` に残す | まとめ役、人 |
-| `status.ps1` | 案件ごとの状況（設計・計画の承認、タスクの状態、統合待ち、差し戻し、結合テスト）と次にすることを表示する | 人、planner（harness-guide） |
+| `status.ps1` | 案件ごとの状況（設計の承認、タスク定義のチェック、タスクの状態、統合待ち、差し戻し、結合テスト）と次にすることを表示する | 人、planner（harness-guide） |
 | `install-hooks.ps1` | Gitのフックを有効にし、`.harness/` を作る（PCごとに1回） | 人 |
 | `init-shared-knowledge.ps1` | 汎用ナレッジのリポジトリを用意し、`.harness/config.json` にパスを書く | 人 |
 | `run-checks.ps1` | 独自Lint・静的解析（cppcheck）・ソースの形式をまとめて実行し、試行の回数を `.harness/metrics.json` に記録する | implementer |

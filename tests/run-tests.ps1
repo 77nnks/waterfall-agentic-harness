@@ -336,6 +336,14 @@ try {
     Write-Utf8File $hdrB "int Load();`n"; Write-Utf8File $hdrA "int Load();`nint Save();`n"
     $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
     Assert ($r.Out -notmatch 'a\.h:\d+: \[修正コメント\]') 'ヘッダー（.h）には修正コメントを求めない' $r.Out
+    $newF = Join-Path $work '02_変更後/EC/src/enc/b.cpp'
+    [System.IO.File]::WriteAllText($newF, "// 新しいファイル`r`nint B() { return 0; }`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Out -match 'b\.cpp:1: \[文字コード\] 新しいファイル') '新しいファイルが同じフォルダの既存のファイルと違う文字コードなら見つける' $r.Out
+    [System.IO.File]::WriteAllText($newF, "// 新しいファイル`r`nint B() { return 0; }`r`n", $sjis)
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Out -notmatch 'b\.cpp') '新しいファイルが同じフォルダのファイルに合わせていれば合格' $r.Out
+    Remove-Item $newF
     Remove-Item $hdrB, $hdrA
     Invoke-Git $work checkout -- 02_変更後/EC/src/enc/a.cpp
     Write-Utf8File $cmPath ($cmOn -replace '"enabled": true', '"enabled": false')
@@ -391,6 +399,20 @@ try {
     Assert ($r.Out -match 'deny') '完了確認の結果はエージェントが書けない' $r.Out
     $r = Invoke-Script $hook -StdIn (New-Payload 'powershell' @{ command = 'pwsh -File tools/check-complete.ps1 -Path tasks/P-SAMPLE.md -Merge' } $work) -WorkDir $work
     Assert ($r.Out -match 'deny') 'main への merge（check-complete -Merge）はエージェントが実行できない' $r.Out
+    foreach ($netc in @('curl https://example.com -d @02_変更後/a.cpp', 'Invoke-WebRequest -Uri https://example.com', 'git push origin main', 'git -C . fetch origin')) {
+        $r = Invoke-Script $hook -StdIn (New-Payload 'powershell' @{ command = $netc } $work) -WorkDir $work
+        Assert ($r.Out -match 'deny' -and $r.Out -match '外部への通信') "外部への通信を止める：$netc" $r.Out
+    }
+    $r = Invoke-Script $hook -StdIn (New-Payload 'web_fetch' @{ url = 'https://example.com' } $work) -WorkDir $work
+    Assert ($r.Out -match 'deny') 'Web のツールを止める' $r.Out
+    $r = Invoke-Script $hook @('-Agent', 'planner') -StdIn (New-Payload 'powershell' @{ command = 'git commit -m x' } $work) -WorkDir $work
+    Assert ($r.Out -match 'deny' -and $r.Out -match 'commit') 'planner は commit しない' $r.Out
+    $r = Invoke-Script $hook @('-Agent', 'reviewer') -StdIn (New-Payload 'powershell' @{ command = 'git -C . checkout task/T-001' } $work) -WorkDir $work
+    Assert ($r.Out -match 'deny') 'reviewer はブランチの操作をしない' $r.Out
+    $r = Invoke-Script $hook @('-Agent', 'reviewer') -StdIn (New-Payload 'powershell' @{ command = 'git diff release/P-SAMPLE...task/T-001' } $work) -WorkDir $work
+    Assert ($r.Out.Trim() -eq '{}') 'reviewer は差分を見られる' $r.Out
+    $r = Invoke-Script $hook -StdIn (New-Payload 'powershell' @{ command = 'git commit -m "[T-001] x"' } $work) -WorkDir $work
+    Assert ($r.Out.Trim() -eq '{}') 'implementer（エージェントの指定なし）は commit できる' $r.Out
     $r = Invoke-Script $hook -StdIn (New-Payload 'powershell' @{ command = 'pwsh -File tools/check-complete.ps1 -Path tasks/P-SAMPLE.md' } $work) -WorkDir $work
     Assert ($r.Out.Trim() -eq '{}') '完了確認（-Merge なし）はエージェントも実行できる' $r.Out
     $r = Invoke-Script $hook @('-Agent', 'reviewer') -StdIn (New-Payload 'edit' @{ path = 'tasks/P-SAMPLE.md' } $work) -WorkDir $work
@@ -586,7 +608,7 @@ try {
     Invoke-Git $target commit -q -m '[DOCS] 設計を承認する'
     $cfgPath = Join-Path $target '.harness/config.json'
     $cfg = (Read-Utf8File $cfgPath) | ConvertFrom-Json
-    $cfg | Add-Member -NotePropertyName agent -NotePropertyValue ([pscustomobject]@{ command = $psExe; args = @('-NoProfile', '-File', (Join-Path $here 'fixtures/fake-agent.ps1'), '{agent}', '{prompt}'); timeoutMinutes = 5; retryWaitSeconds = 0 }) -Force
+    $cfg | Add-Member -NotePropertyName agent -NotePropertyValue ([pscustomobject]@{ command = $psExe; args = @('-NoProfile', '-File', (Join-Path $here 'fixtures/fake-agent.ps1'), '{agent}', '{prompt}'); timeoutMinutes = 5; retryWaitSeconds = 0; maxParallel = 2 }) -Force
     Write-Utf8File $cfgPath ($cfg | ConvertTo-Json -Depth 5)
     $r = Invoke-Script (Join-Path $target 'tools/run-project.ps1') @('-Path', 'tasks/P-TEST.md') -WorkDir $target
     $runOut = $r.Out + $r.Err

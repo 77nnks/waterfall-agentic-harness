@@ -10,7 +10,7 @@ model: ['claude-opus-5.5', 'gpt-6-sol']
 hooks:
   preToolUse:
     - type: command
-      matcher: "create|edit|str_replace_editor|apply_patch"
+      matcher: "create|edit|str_replace_editor|apply_patch|bash|powershell|shell"
       command: pwsh -NoProfile -File tools/hooks/pre-tool-use.ps1 -Agent reviewer
       windows: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/hooks/pre-tool-use.ps1 -Agent reviewer
       timeoutSec: 15
@@ -38,5 +38,7 @@ hooks:
 
 - 編集するのはレビュー結果 `tasks/reviews/<タスクID>.md` だけ（フックで強制される）。ソースの修正案はレビュー結果の中に書く
 - 判定が「合格」のレビュー結果があるタスクだけが、統合スクリプトで統合される
+- commit やブランチの操作（`git commit`、`git checkout` など）はしない。レビュー結果は、まとめ役（または人）が commit する（フックで強制される）
+- 外部への通信（Web へのアクセス、`curl`、`git push` など）はしない（フックで強制される）
 - 指摘は「好み」ではなく、受け入れ条件・レビュー観点・既存コードとの不整合のどれに当たるかを明記する
 - レビューで見つけた問題のうち、再発しそうなものは「ナレッジ候補」として最後にまとめる

@@ -1,18 +1,19 @@
 ---
 name: check-and-retry
-description: 実装後に独自Lintと静的解析（cppcheck）を実行し、合否を判定する。不合格なら3回まで修正と再実行を行い、それでも通らなければエスカレーション票を書く。実装の確認や、Lint・静的解析の違反の修正のときに使う。
+description: 実装後に独自Lint・静的解析（cppcheck）・ソースの形式（文字コード・改行・修正コメント）を実行し、合否を判定する。不合格なら3回まで修正と再実行を行い、それでも通らなければエスカレーション票を書く。実装の確認や、Lint・静的解析の違反の修正のときに使う。
 ---
 
 # 静的チェックと再実行
 
-単体テストはなく、ビルドもハーネスでは行いません。次の2つを機械で判定します。
+単体テストはなく、ビルドもハーネスでは行いません。次の3つを機械で判定します。
 
 1. 独自Lintで新しい違反がない
 2. 静的解析（cppcheck など）の警告が、変更した行に出ていない
+3. ソースの形式：文字コードと改行が `01_変更前/` と変わっていない（新しいファイルは同じフォルダの既存ファイルと同じ）、`.c`・`.cpp` の修正箇所が修正コメントで囲まれている
 
 ## 実行するコマンド
 
-修正のたびに、タスクの worktree で次の1つだけを実行してください。2つのチェックをまとめて行い、試行の回数を記録します。
+修正のたびに、タスクの worktree で次の1つだけを実行してください。3つのチェックをまとめて行い、試行の回数を記録します。
 
 ```sh
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-checks.ps1
@@ -22,6 +23,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-checks.ps1
 |---|---|---|
 | 独自Lint | `tools/lint/run-lint.ps1 -Scope Branch`。統合ブランチからの変更だけを見る | `lint/rules/`、汎用ナレッジの `lint/rules/` |
 | 静的解析 | `tools/lint/run-static-analysis.ps1 -Scope Branch`。cppcheck の警告のうち、変更した行のものだけを見る | `lint/static-analysis.json` |
+| ソースの形式 | `tools/lint/check-source.ps1 -Scope Branch`。文字コード・改行・修正コメントを見る | `lint/change-marker.json` |
 
 ## 再実行のルール
 

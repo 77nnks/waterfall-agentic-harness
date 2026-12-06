@@ -30,7 +30,8 @@
   エージェントの呼び出しは tasks/metrics/<案件ID>-agents.csv に記録する（tools/report-metrics.ps1 で集計）。
   呼び出し方は .harness/config.json の agent で変えられる（既定は次のとおり）。
     "agent": { "command": "copilot", "args": ["-p", "{prompt}", "--agent", "{agent}", "--allow-all", "-s", "--no-ask-user"],
-               "timeoutMinutes": 60, "retryWaitSeconds": 60 }
+               "timeoutMinutes": 60, "retryWaitSeconds": 60, "maxParallel": 0 }
+    maxParallel は同時に動かすエージェントの数の上限（0 は上限なし）。利用の制限で一斉に失敗するときに絞る。
 
 .EXAMPLE
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-2026-07.md
@@ -78,7 +79,9 @@ $agentCmd = 'copilot'
 $agentArgs = @('-p', '{prompt}', '--agent', '{agent}', '--allow-all', '-s', '--no-ask-user')
 $timeoutMinutes = 60
 $retryWait = 60
+$maxParallel = 0
 if ($config.agent) {
+    if ($null -ne $config.agent.maxParallel) { $maxParallel = [int]$config.agent.maxParallel }
     if ($null -ne $config.agent.retryWaitSeconds) { $retryWait = [int]$config.agent.retryWaitSeconds }
     if ($config.agent.command) { $agentCmd = [string]$config.agent.command }
     if ($config.agent.args) { $agentArgs = @(); foreach ($a in $config.agent.args) { $agentArgs += [string]$a } }
@@ -143,6 +146,19 @@ function Invoke-Agents {
 }
 
 function Start-AgentBatch {
+    # 同時実行数の上限（maxParallel）があれば、その数ずつに分けて動かす
+    param([object[]]$Jobs)
+    if ($maxParallel -gt 0 -and $Jobs.Count -gt $maxParallel) {
+        for ($k = 0; $k -lt $Jobs.Count; $k += $maxParallel) {
+            $last = [Math]::Min($k + $maxParallel, $Jobs.Count) - 1
+            Start-AgentGroup @($Jobs[$k..$last])
+        }
+        return
+    }
+    Start-AgentGroup $Jobs
+}
+
+function Start-AgentGroup {
     param([object[]]$Jobs)
     $running = @()
     foreach ($j in $Jobs) {
