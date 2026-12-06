@@ -12,6 +12,8 @@
 | 汎用ナレッジの `findings/` | 承認した指摘（1件1ファイル、`G-xxxx.md`） | 反映スクリプトのみ |
 | 汎用ナレッジの `lint/rules/`、`lint/tests/` | 昇格させた Lint ルールと検出テスト | 人（昇格の提案を承認したとき） |
 | 汎用ナレッジの `rejected.md` | 却下した候補と理由 | 反映スクリプトのみ |
+| 汎用ナレッジの `impact/` | 案件ごとの影響調査の記録と振り返り（`P-xxxx.md`） | `tools/record-impact.ps1`（完了確認の merge のとき） |
+| 汎用ナレッジの `team/` | チームの担当範囲の地図（`scope.json`）と機能の索引（`features.md`） | planner が `inbox/` に下書き → 人が `tools/apply-team-profile.ps1` で反映 |
 
 `findings/`・`cases/`・`rejected.md`（案件のリポジトリの中）は、以前の版で案件ごとに指摘をためていた場所です。残っている指摘（`F-xxxx`）も検索とタスクからの参照に使えます。
 

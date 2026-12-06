@@ -265,12 +265,15 @@ foreach ($rid in $Retry) {
 }
 
 # ---------------------------------------------------------------- 1. 影響調査
+# チームの地図（汎用ナレッジの team/）から .github/instructions/team.instructions.md を作り直す
+$teamOut = @(& (Join-Path $PSScriptRoot 'build-team-instructions.ps1') -Root $Root)
+if ($teamOut.Count -gt 0) { Save-Changes @('.github/instructions') '[HARNESS] チームの instructions を更新する' }
 Write-Step '影響調査'
 for ($i = 1; $i -le $MaxPlanAttempts; $i++) {
     $rows = @()
     if (Test-Path -LiteralPath (Join-Path $Root $filesRel)) { $rows = @((Get-TargetFileList (Join-Path $Root $filesRel)).Rows) }
     if ($rows.Count -gt 0) { Write-Output "  対象ファイル：$($rows.Count) 件"; break }
-    $prompt = "影響調査をしてください。設計書 $designRel を読み、既存システムのソース（$systemText）から、修正が必要なファイルと影響を受けるファイルを調べ、$filesRel の表に書いてください（形式は templates/target-files.md）。ファイルは「システム名/元の相対パス」で書きます。既存システムのソースは読むだけで、編集しないでください。"
+    $prompt = "影響調査をしてください。設計書 $designRel を読み、既存システムのソース（$systemText）から、修正が必要なファイルと影響を受けるファイルを調べ、$filesRel の表に書いてください（形式は templates/target-files.md）。ファイルは「システム名/元の相対パス」で書きます。最初に team-profile Skill の手順で、過去の案件の影響調査の記録とチームの担当範囲を確かめてください（tools/search-impact.ps1）。他チームの範囲のファイルは直さず「他チームへの依頼」に書きます。既存システムのソースは読むだけで、編集しないでください。"
     Invoke-Agents @(@{ Task = $projectId; Agent = 'planner'; Step = 'impact'; Prompt = $prompt; WorkDir = $Root })
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId の影響調査（対象ファイルの一覧）"
 }
@@ -280,8 +283,20 @@ if ($rows.Count -eq 0) { Write-Output "停止: 対象ファイルの一覧（$fi
 
 # ---------------------------------------------------------------- 2. コピー
 Write-Step '対象ファイルのコピー'
-& (Join-Path $PSScriptRoot 'copy-sources.ps1') -Path (Join-Path $Root $filesRel) -Root $Root | ForEach-Object { Write-Output "  $_" }
-if ($LASTEXITCODE -ne 0) { Write-Output "停止: コピーできませんでした。$filesRel を直してから再実行してください。"; exit 1 }
+$copyOk = $false
+for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
+    $copyOut = @(& (Join-Path $PSScriptRoot 'copy-sources.ps1') -Path (Join-Path $Root $filesRel) -Root $Root)
+    $copyCode = $LASTEXITCODE
+    foreach ($l in $copyOut) { Write-Output "  $l" }
+    if ($copyCode -eq 0) { $copyOk = $true; break }
+    if ($i -eq $MaxPlanAttempts) { break }
+    # 一覧の誤り（他チームの範囲、対象外、種別の誤りなど）は planner に直させる
+    $errs = (@($copyOut | Where-Object { $_ -match '^エラー' } | Select-Object -First 10) -join ' ／ ')
+    $prompt = "対象ファイルの一覧 $filesRel にエラーがあります。直してください（形式は templates/target-files.md）。他チームの範囲や対象外のファイルで、直さないものは表から外して「他チームへの依頼」に書きます。範囲外の変更にしてよいのは、設計書に承認が書かれているものだけです。エラー：$errs"
+    Invoke-Agents @(@{ Task = $projectId; Agent = 'planner'; Step = 'impact-fix'; Prompt = $prompt; WorkDir = $Root })
+    Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId の対象ファイルの一覧を直す"
+}
+if (-not $copyOk) { Write-Output "停止: コピーできませんでした。$filesRel を直してから再実行してください。"; exit 1 }
 
 # ---------------------------------------------------------------- 3. 計画
 Write-Step '計画（タスク分解）'

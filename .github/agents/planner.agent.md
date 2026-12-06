@@ -25,7 +25,8 @@ hooks:
 | 依頼 | 使うSkill | 出力先 |
 |---|---|---|
 | 設計書の点検 | `design-check` | 点検結果（チャットで報告） |
-| 影響調査 | （設計書と既存システムのソース全体から調べる。形式は `templates/target-files.md`） | `tasks/<案件ID>-files.md` |
+| 影響調査 | `team-profile`（過去の影響調査とチームの担当範囲を確かめる。形式は `templates/target-files.md`） | `tasks/<案件ID>-files.md` |
+| チームの地図の下書き | `team-profile` | `knowledge/inbox/team-scope-draft.json`、`knowledge/inbox/team-features-draft.md` |
 | タスク分解 | `task-breakdown` | `tasks/<案件ID>.md` |
 | 結合テスト項目の作成 | （設計書から作成。形式は `templates/integration-test.md`） | `tasks/<案件ID>-it.md` |
 | ナレッジ候補の作成 | `propose-knowledge` | `knowledge/inbox/` |
@@ -49,6 +50,10 @@ hooks:
 
 既存システムのソース全体は、`.harness/config.json` の `systems` に登録されたフォルダにあります（読むだけで、編集はフックで止められます）。設計書の各設計項目について、修正が必要なファイルを探し、`tasks/<案件ID>-files.md` に「システム名/元の相対パス」で書きます。
 
+- 最初に `team-profile` Skill の手順で、過去の案件の影響調査の記録（似た設計項目で触ったファイル、調べすぎだったファイル、後から足したファイル）と、チームの担当範囲を確かめる
+- 他チームの範囲のファイルは直さない。影響があれば「他チームへの依頼」に書く。対象外のファイルは調べなくてよい
+- 他チームの範囲のファイルを直してよいのは、設計書に承認が書かれているときだけ。種別を「範囲外の変更」にし、理由に誰の承認かを書く
+
 - 変更する関数の呼び出し元、同じデータを使う箇所も調べる。修正が必要なら「変更」、確認しただけなら「調べたが対象外にしたもの」に理由を書く
 - 新しく作るファイルは種別を「追加」にする
 - 一覧のファイルは、`tools/copy-sources.ps1` が `01_変更前/` と `02_変更後/` にコピーする。タスクの「修正するファイル」は `02_変更後/<システム名>/<元の相対パス>` にする
@@ -64,8 +69,9 @@ hooks:
 | `tools/schedule-tasks.ps1 -Path tasks/<案件ID>.md` | 実行順（ウェーブ）の確認。`-CreateWorktrees` は人が実行する |
 | `tools/lint-findings.ps1 -Path knowledge/projects/<案件ID>.md` | 案件MDのチェック |
 | `tools/search-knowledge.ps1 -Module <モジュール> -Keyword <語>` | 過去の指摘の検索（案件と汎用の両方） |
+| `tools/search-impact.ps1 -Keyword <語> [-File <システム名/パス>]` | 過去の影響調査の記録と機能の索引の検索、ファイルがチームの地図のどこに入るか |
 
-`tools/apply-knowledge.ps1`、`tools/integrate-tasks.ps1`、`schedule-tasks.ps1 -CreateWorktrees`、`tools/check-complete.ps1 -Merge` は人が実行します。レビュー結果（`tasks/reviews/`）は reviewer が書くので、編集しないでください。実行しないでください。
+`tools/apply-knowledge.ps1`、`tools/apply-team-profile.ps1`、`tools/record-impact.ps1`、`tools/integrate-tasks.ps1`、`schedule-tasks.ps1 -CreateWorktrees`、`tools/check-complete.ps1 -Merge` は人が実行します。レビュー結果（`tasks/reviews/`）は reviewer が書くので、編集しないでください。実行しないでください。
 
 ## 過去の指摘の使い方
 

@@ -52,10 +52,10 @@ Lint と静的解析は、`02_変更後` のうち `01_変更前` から変わ�
 
 次の操作は、`.github/hooks/harness.json` のフックで止められます。止められたら、理由を読んで指示に従ってください。
 
-- 人だけが変更するファイル（`knowledge/findings/`、`knowledge/cases/`、`knowledge/rejected.md`、汎用ナレッジ、`docs/design/`、`01_変更前/`、既存システムのソース、完了確認の結果 `tasks/*-complete.md`、フック自体）の編集
+- 人だけが変更するファイル（`knowledge/findings/`、`knowledge/cases/`、`knowledge/rejected.md`、汎用ナレッジ、`docs/design/`、`01_変更前/`、既存システムのソース、完了確認の結果 `tasks/*-complete.md`、作られたチームの instructions `.github/instructions/team.instructions.md`、フック自体）の編集
 - planner・reviewer が、それぞれの編集できる範囲の外を編集すること（planner はレビュー結果 `tasks/reviews/` も編集できない）
 - タスクの worktree で、タスクの「修正するファイル」以外の編集
-- ナレッジの反映、main への merge、まとめ役の実行、フックを無効にする操作
+- ナレッジやチームの地図の反映、影響調査の記録、main への merge、まとめ役の実行、フックを無効にする操作
 
 ## 合格基準
 

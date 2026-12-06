@@ -30,7 +30,7 @@ if (-not (Test-Path -LiteralPath $full)) { New-Item -ItemType Directory -Path $f
 $isRepo = Test-Path -LiteralPath (Join-Path $full '.git')
 if (-not $isRepo) {
     & git -C $full init -q
-    foreach ($d in @('findings', 'lint/rules', 'lint/tests')) {
+    foreach ($d in @('findings', 'lint/rules', 'lint/tests', 'team', 'impact')) {
         New-Item -ItemType Directory -Path (Join-Path $full $d) -Force | Out-Null
         Write-Utf8File (Join-Path $full "$d/.gitkeep") ''
     }
@@ -45,6 +45,9 @@ if (-not $isRepo) {
         '| `rejected.md` | 却下したナレッジ候補（同じ提案を繰り返さないため） |'
         '| `lint/rules/` | Lint ルール（L-xxx.yaml）。案件で承認した昇格の提案はここに追加する |'
         '| `lint/tests/` | Lint ルールの検出テスト |'
+        '| `team/scope.json` | チームの担当範囲の地図（自チーム・他チーム・対象外）。planner が下書きし、人が tools/apply-team-profile.ps1 で反映する |'
+        '| `team/features.md` | 機能ごとの索引（機能と、入口になる関数・ファイル）。反映の方法は scope.json と同じ |'
+        '| `impact/` | 案件ごとの影響調査の記録（P-xxxx.md）。完了確認で main に merge したときに tools/record-impact.ps1 が書く |'
         ''
         '各案件のリポジトリでは、.harness/config.json の sharedKnowledge にこのフォルダのパスを書いて参照します。'
     ) -join "`n")

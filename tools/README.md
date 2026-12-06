@@ -31,6 +31,10 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 | `search-knowledge.ps1` | 案件と汎用の両方のナレッジから過去の指摘を検索する | planner、reviewer |
 | `lint-findings.ps1` | 案件MDの書き方をチェックする | planner、フック |
 | `apply-knowledge.ps1` | 判定済みのナレッジ提案を汎用ナレッジに反映する（承認した指摘はすべて G-xxxx） | **人のみ** |
+| `search-impact.ps1` | 過去の案件の影響調査の記録と機能の索引を検索する。`-File` で、ファイルがチームの地図のどこに入るかを表示する | planner |
+| `record-impact.ps1` | 案件の影響調査の記録と振り返りを汎用ナレッジの `impact/` に残す（`check-complete.ps1 -Merge` から呼ばれる） | **人のみ** |
+| `apply-team-profile.ps1` | planner が下書きしたチームの地図（担当範囲・機能の索引）を確認後に汎用ナレッジの `team/` に反映する | **人のみ** |
+| `build-team-instructions.ps1` | チームの地図から `.github/instructions/team.instructions.md` を作る | まとめ役、new-project、apply-team-profile |
 | `lint/run-lint.ps1` | 独自Lintルールを実行する。`02_変更後` は `01_変更前` から変わった行だけを見る（`-Scope BeforeAfter` は案件全体） | implementer、フック |
 | `lint/check-source.ps1` | 02_変更後 のソースの文字コード・改行が 01_変更前 と変わっていないかと、修正箇所が修正コメント（`lint/change-marker.json`）で囲まれているかを確認する | implementer（run-checks 経由）、完了確認 |
 | `set-author.ps1` | 修正コメントに入れる担当者の名前を `.harness/config.json` に書く | 人 |

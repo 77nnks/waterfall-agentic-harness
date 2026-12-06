@@ -45,6 +45,7 @@
 │   │   ├── check-and-retry/          #    静的チェック・再実行・エスカレーション
 │   │   ├── review-diff/              #    diffのレビュー
 │   │   ├── search-knowledge/         #    過去指摘の検索
+│   │   ├── team-profile/             #    チームの担当範囲と過去の影響調査
 │   │   ├── propose-knowledge/        #    ナレッジ取り込みの提案
 │   │   └── harness-guide/            #    状況の確認と次にすることの案内
 │   └── hooks/harness.json            # ④ Copilotのフック
@@ -137,7 +138,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-0
 | 自動で進める | まとめ役を1回実行する。影響調査 → コピー → タスク分解・結合テスト項目 → 実装 → レビュー（差し戻しは2回まで）→ 統合を、タスクがなくなるまで繰り返す。一時的な失敗は1回やり直し、通らないタスクは保留にしてエスカレーション票を残す。保留を直したら `-Retry <タスクID>` で再開 | `run-project.ps1` |
 | 完了確認 | 全タスクの完了・レビュー・対応表と、独自Lint・cppcheck の結果（`01_変更前` から変わった行）をまとめて確認し、main に merge する（**完了確認**） | `check-complete.ps1 -Report -Merge` |
 | ナレッジ | 案件の後でまとめて、案件MDを書き、`planner` に提案させ、人が判定して反映する。承認した指摘はすべて汎用ナレッジに入り、次の案件に引き継がれる | `propose-knowledge`、`apply-knowledge.ps1` |
-| 振り返り | 機械チェックの合格率・再実行回数とエージェントの呼び出し回数を集計し、モデルや設定の変更前後で比べる | `report-metrics.ps1` |
+| チームの範囲 | 影響調査の記録（調べすぎ・後から追加）を案件ごとに残し、planner が下書きしたチームの担当範囲の地図と機能の索引を人が反映する。他チームの範囲のファイルを「変更」にするとコピーで止める | `record-impact.ps1`、`apply-team-profile.ps1`、`team-profile` |
+| 振り返り | 機械チェックの合格率・再実行回数とエージェントの呼び出し回数、影響調査の調べすぎ・後から追加を集計し、モデルや設定の変更前後で比べる | `report-metrics.ps1` |
 
 工程ごとに手で進めることもできます（運用マニュアルの「手で進めるとき」）。
 

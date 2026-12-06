@@ -41,10 +41,22 @@ if (Test-Path -LiteralPath $dir) {
         }
     }
 }
+# 影響調査の振り返り（汎用ナレッジの impact/<案件ID>.md の frontmatter）
+$impactText = $null
+$shared = Get-SharedKnowledgeDir $Root
+if ($shared -and (Test-Path -LiteralPath (Join-Path $shared 'impact'))) {
+    $iN = 0; $iFiles = 0; $iChanged = 0; $iUnchanged = 0; $iLate = 0
+    foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $shared 'impact') -Filter *.md -File | Where-Object { -not $Project -or $_.BaseName -eq $Project })) {
+        $m = (Read-Frontmatter (Read-Utf8File $f.FullName)).Meta
+        $iN++; $iFiles += [int]$m['files']; $iChanged += [int]$m['changed']; $iUnchanged += [int]$m['unchanged']; $iLate += [int]$m['late']
+    }
+    if ($iN -gt 0) { $impactText = ("影響調査（{0} 案件）：一覧 {1} ファイル、変更 {2}、調べすぎ {3}、後から追加 {4}" -f $iN, $iFiles, $iChanged, $iUnchanged, $iLate) }
+}
 $agentText = $(if ($agentTotal -gt 0) { ("エージェントの呼び出し：{0} 回（{1}）" -f $agentTotal, (@($agentCounts.Keys | ForEach-Object { "$_ $($agentCounts[$_])" }) -join '、')) } else { $null })
 
 if ($files.Count -eq 0) {
     if ($agentText -and -not $AsJson) { Write-Output $agentText }
+    if ($impactText -and -not $AsJson) { Write-Output $impactText }
     Write-Output '試行の記録がありません（タスクを統合または保留にすると記録されます）。'
     exit 0
 }
@@ -88,6 +100,7 @@ Write-Output ("一発合格率：{0}%" -f $summary.firstTryRate)
 Write-Output ("平均再実行回数：{0} 回" -f $summary.averageReruns)
 Write-Output ("保留：{0} タスク" -f $summary.held)
 if ($agentText) { Write-Output $agentText }
+if ($impactText) { Write-Output $impactText }
 Write-Output '---'
 foreach ($r in $rows) {
     Write-Output ("{0}/{1}：{2}、試行 {3} 回、{4}" -f $r.Project, $r.Task, $r.Status, $r.Attempts, $(if ($r.Passed) { "$($r.FirstPass) 回目で合格" } else { '合格していない' }))

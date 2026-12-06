@@ -1,0 +1,13 @@
+{
+  "team": "チーム名",
+  "note": "パターンは「システム名/元の相対パス」に当てる。* は / を含まない任意の文字列、** は / を含む任意の文字列。上から exclude → others → own の順に判定する",
+  "own": [
+    "EC/src/config/**"
+  ],
+  "others": [
+    { "team": "UI班", "paths": ["UI/**"] }
+  ],
+  "exclude": [
+    "EC/thirdparty/**"
+  ]
+}

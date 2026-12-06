@@ -8,6 +8,10 @@
     種別「変更」: 既存システムからコピーする。
                   01_変更前/<システム名>/<相対パス> と 02_変更後/<システム名>/<相対パス> の両方に置く
     種別「追加」: 新しく作るファイル。コピーしない（implementer が 02_変更後 に作る）
+    種別「範囲外の変更」: 他チームの範囲だが、承認を得て直すファイル。理由が必須。コピーは「変更」と同じ
+  汎用ナレッジに team/scope.json（チームの担当範囲の地図）があれば、他チームの範囲（others）と対象外（exclude）の
+  ファイルは「変更」「追加」にできない。影響があっても直さないものは「他チームへの依頼」に書く。
+  地図にないファイルは注意を出すだけ（地図を育てるきっかけにする）。
   既にコピーしたファイルは上書きしない（02_変更後 の修正を消さないため）。後から一覧に足したファイルだけがコピーされる。
   コピーしたファイルは 01_変更前/コピー記録.csv に、コピー元・更新日時・SHA256・コピーした日時を記録する
   （既存システムに戻すときに、コピーした後に既存システム側が変わっていないかを確かめるため）。
@@ -27,6 +31,8 @@ if (-not $Root) { $Root = Get-RepoRoot (Split-Path -Parent ([System.IO.Path]::Ge
 
 $list = Get-TargetFileList $Path
 $systems = Get-SystemRoots $Root
+$scope = Get-TeamScope $Root
+$notes = @()
 $before = Get-BeforeDir
 $after = Get-AfterDir
 $errors = @()
@@ -39,13 +45,25 @@ foreach ($r in $list.Rows) {
     $m = [regex]::Match($r.File, '^([^/]+)/(.+)$')
     if (-not $m.Success -or $r.File -match '\.\.') { $errors += "$p は「システム名/元の相対パス」の形にしてください"; continue }
     $sys = $m.Groups[1].Value; $rel = $m.Groups[2].Value
-    if (@('変更', '追加') -notcontains $r.Kind) { $errors += "$p 種別は 変更 / 追加 のどちらかにしてください"; continue }
+    if (@('変更', '追加', '範囲外の変更') -notcontains $r.Kind) { $errors += "$p 種別は 変更 / 追加 / 範囲外の変更 のどれかにしてください"; continue }
+    $sc = Get-ScopeClass $scope $r.File
+    if ($r.Kind -eq '範囲外の変更') {
+        if (-not $r.Reason -or $r.Reason.Trim() -eq '') { $errors += "$p 範囲外の変更には理由（誰の承認を得たか）を書いてください"; continue }
+    } elseif ($sc.Class -eq 'other') {
+        $errors += "$p は $($sc.Team) の範囲です。直さないなら「他チームへの依頼」に移してください。承認を得て直すなら、種別を「範囲外の変更」にして理由を書いてください"; continue
+    } elseif ($sc.Class -eq 'exclude') {
+        $errors += "$p はチームの担当範囲の地図で対象外です。直さないなら一覧から外し、直すなら種別を「範囲外の変更」にして理由を書いてください"; continue
+    } elseif ($sc.Class -eq 'unknown') {
+        $notes += "注意: $p はチームの担当範囲の地図（team/scope.json）にありません"
+    }
+    if ($r.Kind -eq '範囲外の変更') { $notes += "注意: $p は範囲外の変更です（$($r.Reason)）" }
     if ($r.Kind -eq '追加') { continue }
     if (-not $systems.Contains($sys)) { $errors += "$p システム $sys が登録されていません（tools/add-system.ps1 -Name $sys -Path <フォルダ>）"; continue }
     $src = Join-Path $systems[$sys] $rel
     if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { $errors += "$p 既存システムにファイルがありません：$src"; continue }
     $plan += [pscustomobject]@{ Src = $src; Before = "$before/$sys/$rel"; After = "$after/$sys/$rel" }
 }
+foreach ($n in $notes) { Write-Output $n }
 if ($errors.Count -gt 0) { foreach ($e in $errors) { Write-Output "エラー: $e" }; exit 1 }
 
 $copied = @()

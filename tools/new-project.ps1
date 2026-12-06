@@ -62,6 +62,7 @@ if ($Dir) {
     }
     Push-Location -LiteralPath $repoPath
     try { & (Join-Path $repoPath 'tools/install-hooks.ps1') | Out-Null } finally { Pop-Location }
+    & (Join-Path $repoPath 'tools/build-team-instructions.ps1') -Root $repoPath | ForEach-Object { Write-Output "  $_" }
     & git -C $repoPath add -A 2>&1 | Out-Null
     & git -C $repoPath commit -q -m '[HARNESS] ハーネスを導入する' 2>&1 | ForEach-Object { Write-Output "  $_" }
     if ($LASTEXITCODE -ne 0) { Write-Output 'エラー: 導入の commit に失敗しました。'; exit 1 }

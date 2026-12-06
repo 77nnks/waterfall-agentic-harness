@@ -168,6 +168,9 @@ if ($Merge) {
         exit 1
     }
     Write-Output "$release を $MainBranch に merge しました（今のブランチ：$MainBranch）。"
+    # 影響調査の記録を汎用ナレッジに残す（失敗しても merge は取り消さない）
+    try { & (Join-Path $PSScriptRoot 'record-impact.ps1') -Path $Path -Root $Root | ForEach-Object { Write-Output $_ } }
+    catch { Write-Output "注意: 影響調査の記録を残せませんでした：$($_.Exception.Message)" }
 }
 if ($done) { exit 0 }
 exit 1

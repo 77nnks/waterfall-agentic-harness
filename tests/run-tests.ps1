@@ -653,6 +653,82 @@ try {
     Assert ($r.Code -eq 1 -and $r.Out -match '02_変更後/ の下') '修正するファイルは 02_変更後 の下に限る' $r.Out
     Remove-Item (Join-Path $target 'tasks/P-BAD.md')
 
+    # ------------------------------------------------------------ チームの担当範囲と影響調査の記録
+    Write-Output 'team profile / impact history'
+    $tshared = Join-Path $tmp 'shared-team'
+    $r = Invoke-Script (Join-Path $target 'tools/init-shared-knowledge.ps1') @('-Path', $tshared) -WorkDir $target
+    Assert ($r.Code -eq 0 -and (Test-Path (Join-Path $tshared 'team')) -and (Test-Path (Join-Path $tshared 'impact'))) '汎用ナレッジに team/ と impact/ ができる' ($r.Out + $r.Err)
+    # 調べすぎ（コピーしたが変えない）と後から追加を作る
+    Write-Utf8File (Join-Path $sys 'EC/src/util.cpp') "int Util() { return 1; }`n"
+    $fl = Join-Path $target 'tasks/P-TEST-files.md'
+    $flText = Read-Utf8File $fl
+    Write-Utf8File $fl ($flText -replace '(\| UI/src/View\.cs \|[^\r\n]*)', "`$1`n| EC/src/util.cpp | 変更 | DD-001 | 共通処理 |")
+    $r = Invoke-Script (Join-Path $target 'tools/copy-sources.ps1') @('-Path', 'tasks/P-TEST-files.md') -WorkDir $target
+    Assert ($r.Code -eq 0 -and (Test-Path (Join-Path $target '02_変更後/EC/src/util.cpp'))) '一覧に足したファイルをコピーする' ($r.Out + $r.Err)
+    $logPath = Join-Path $target '01_変更前/コピー記録.csv'
+    $lt = Read-Utf8File $logPath
+    Write-Utf8File $logPath ([regex]::Replace($lt, '("EC/src/util\.cpp",.*,)([0-9T:-]+)(\r?\n)', { param($m) $m.Groups[1].Value + ([datetime]::Parse($m.Groups[2].Value).AddHours(2).ToString('yyyy-MM-ddTHH:mm:ss')) + $m.Groups[3].Value }))
+    $r = Invoke-Script (Join-Path $target 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'powershell' @{ command = 'pwsh -File tools/record-impact.ps1 -Path tasks/P-TEST.md' } $target) -WorkDir $target
+    Assert ($r.Out -match 'deny') '影響調査の記録はエージェントが実行できない' $r.Out
+    $r = Invoke-Script (Join-Path $target 'tools/record-impact.ps1') @('-Path', 'tasks/P-TEST.md') -WorkDir $target
+    $imp = Join-Path $tshared 'impact/P-TEST.md'
+    Assert ($r.Code -eq 0 -and (Test-Path $imp)) '影響調査の記録を汎用ナレッジに残す' ($r.Out + $r.Err)
+    $impText = Read-Utf8File $imp
+    Assert ($impText -match '\| EC/src/config/loader\.cpp \|[^\n]*\| 変更あり \|' -and $impText -match '\| UI/src/View\.cs \|[^\n]*\| 作成済み \|') '変えたファイルと作ったファイルを記録する' $impText
+    Assert ($impText -match '\| EC/src/util\.cpp \|[^\n]*変更なし（調べすぎ）・後から追加 \|') '調べすぎと後から追加を記録する' $impText
+    Assert ($impText -match 'unchanged: 1' -and $impText -match 'late: 1' -and $impText -match '## 振り返り') '振り返りの件数を残す' $impText
+    Assert ((@(& git -C $tshared log --format=%s -1) -join '') -match 'P-TEST の影響調査の記録') '汎用ナレッジのリポジトリに commit する'
+    $r = Invoke-Script (Join-Path $target 'tools/report-metrics.ps1') @('-Project', 'P-TEST') -WorkDir $target
+    Assert ($r.Out -match '影響調査（1 案件）.*調べすぎ 1、後から追加 1') 'report-metrics で影響調査の振り返りを見られる' $r.Out
+    $r = Invoke-Script (Join-Path $target 'tools/search-impact.ps1') @('-Keyword', 'loader,共通処理') -WorkDir $target
+    Assert ($r.Out -match 'impact/P-TEST\.md' -and $r.Out -match 'loader\.cpp' -and $r.Out -match 'util\.cpp') '過去の影響調査をキーワードで検索できる' $r.Out
+    Write-Utf8File $fl $flText
+    Invoke-Git $target add -A
+    Invoke-Git $target commit -q -m '[TASKS] テストの後片付け' --no-verify
+    # チームの地図（planner が下書き → 人が反映）
+    $draft = Join-Path $target 'knowledge/inbox/team-scope-draft.json'
+    Write-Utf8File $draft '{ "team": "設定班", "own": ["EC/src/config/**"], "others": [ { "team": "UI班", "paths": ["EC/src/app/**", "UI/**"] } ], "exclude": ["EC/thirdparty/**"] }'
+    $r = Invoke-Script (Join-Path $target 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'powershell' @{ command = 'pwsh -File tools/apply-team-profile.ps1 -Path knowledge/inbox/team-scope-draft.json' } $target) -WorkDir $target
+    Assert ($r.Out -match 'deny') 'チームの地図の反映はエージェントが実行できない' $r.Out
+    $r = Invoke-Script (Join-Path $target 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'edit' @{ path = '.github/instructions/team.instructions.md' } $target) -WorkDir $target
+    Assert ($r.Out -match 'deny') '作られたチームの instructions はエージェントが編集できない' $r.Out
+    $bad = Join-Path $target 'knowledge/inbox/team-scope-bad.json'
+    Write-Utf8File $bad '{ "team": "設定班", "own": ["src/**"], "others": [], "exclude": [] }'
+    $r = Invoke-Script (Join-Path $target 'tools/apply-team-profile.ps1') @('-Path', 'knowledge/inbox/team-scope-bad.json') -WorkDir $target
+    Assert ($r.Code -eq 1 -and $r.Out -match 'システム名') 'システム名で始まらないパターンの地図は反映しない' $r.Out
+    Remove-Item $bad
+    $r = Invoke-Script (Join-Path $target 'tools/apply-team-profile.ps1') @('-Path', 'knowledge/inbox/team-scope-draft.json') -WorkDir $target
+    Assert ($r.Code -eq 0 -and (Test-Path (Join-Path $tshared 'team/scope.json'))) '確認した下書きを汎用ナレッジの team/scope.json に反映する' ($r.Out + $r.Err)
+    $ti = Join-Path $target '.github/instructions/team.instructions.md'
+    Assert ((Test-Path $ti) -and (Read-Utf8File $ti) -match '他チーム（UI班）' -and (Read-Utf8File $ti) -match 'search-impact') 'チームの instructions を作り直す' $r.Out
+    Write-Utf8File (Join-Path $target 'knowledge/inbox/team-features-draft.md') "# 機能の索引`n`n| 機能 | キーワード | 入口（関数・ファイル） | 関連ファイル | 根拠 |`n|---|---|---|---|---|`n| 設定の読み込み | 設定 | EC/src/config/loader.cpp の Load | EC/src/app/main.cpp | P-TEST |`n"
+    $r = Invoke-Script (Join-Path $target 'tools/apply-team-profile.ps1') @('-Path', 'knowledge/inbox/team-features-draft.md') -WorkDir $target
+    Assert ($r.Code -eq 0 -and (Read-Utf8File $ti) -match '設定の読み込み') '機能の索引も反映し、instructions に載せる' ($r.Out + $r.Err)
+    $r = Invoke-Script (Join-Path $target 'tools/search-impact.ps1') @('-Keyword', '設定の読み込み', '-File', 'EC/src/app/main.cpp') -WorkDir $target
+    Assert ($r.Out -match '他チーム（UI班）の範囲' -and $r.Out -match 'features\.md') 'ファイルがチームの地図のどこに入るかと、機能の索引を検索できる' $r.Out
+    # 他チームの範囲のファイルを「変更」にすると止める
+    $sp = Join-Path $target 'tasks/P-SCOPE-files.md'
+    $head = "---`nproject: P-SCOPE`n---`n`n| ファイル | 種別 | 設計項目 | 理由 |`n|---|---|---|---|`n"
+    Write-Utf8File $sp ($head + "| EC/src/config/loader.cpp | 変更 | DD-001 | x |`n| EC/src/app/main.cpp | 変更 | DD-001 | 呼び出し元 |`n`n## 他チームへの依頼`n| ファイル | チーム | 依頼内容 | 設計項目 |`n|---|---|---|---|`n| UI/src/View.cs | UI班 | 表示 | DD-001 |`n")
+    $r = Invoke-Script (Join-Path $target 'tools/copy-sources.ps1') @('-Path', 'tasks/P-SCOPE-files.md', '-NoCommit') -WorkDir $target
+    Assert ($r.Code -eq 1 -and $r.Out -match 'main\.cpp は UI班 の範囲' -and $r.Out -notmatch 'View\.cs') '他チームの範囲のファイルを「変更」にすると止める（他チームへの依頼の表は読まない）' $r.Out
+    Write-Utf8File $sp ($head + "| EC/src/app/main.cpp | 範囲外の変更 | DD-001 |  |`n")
+    $r = Invoke-Script (Join-Path $target 'tools/copy-sources.ps1') @('-Path', 'tasks/P-SCOPE-files.md', '-NoCommit') -WorkDir $target
+    Assert ($r.Code -eq 1 -and $r.Out -match '理由') '範囲外の変更には理由が必要' $r.Out
+    Write-Utf8File $sp ($head + "| EC/src/app/main.cpp | 範囲外の変更 | DD-001 | UI班の山田さんの承認 |`n| EC/src/util.cpp | 変更 | DD-001 | 共通処理 |`n")
+    $r = Invoke-Script (Join-Path $target 'tools/copy-sources.ps1') @('-Path', 'tasks/P-SCOPE-files.md', '-NoCommit') -WorkDir $target
+    Assert ($r.Code -eq 0 -and $r.Out -match '範囲外の変更です' -and $r.Out -match 'util\.cpp はチームの担当範囲の地図.*にありません') '理由のある範囲外の変更は通し、地図にないファイルは注意を出す' $r.Out
+    Write-Utf8File $sp ($head + "| EC/thirdparty/z.c | 変更 | DD-001 | x |`n")
+    $r = Invoke-Script (Join-Path $target 'tools/copy-sources.ps1') @('-Path', 'tasks/P-SCOPE-files.md', '-NoCommit') -WorkDir $target
+    Assert ($r.Code -eq 1 -and $r.Out -match '対象外') '対象外のファイルを「変更」にすると止める' $r.Out
+    Remove-Item $sp
+    $cfgT = (Read-Utf8File $cfgPath) | ConvertFrom-Json
+    $cfgT.PSObject.Properties.Remove('sharedKnowledge')
+    Write-Utf8File $cfgPath ($cfgT | ConvertTo-Json -Depth 5)
+    Remove-Item $ti
+    Invoke-Git $target add -A
+    Invoke-Git $target commit -q -m '[TASKS] テストの後片付け' --no-verify
+
     # ------------------------------------------------------------ 案件のリポジトリを作る（new-project -Dir）
     Write-Output 'new-project -Dir'
     $hcopy = Join-Path $tmp 'harness-copy'

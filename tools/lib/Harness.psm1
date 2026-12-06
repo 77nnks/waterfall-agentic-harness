@@ -557,6 +557,45 @@ function Get-SystemRoots {
     return $roots
 }
 
+function Get-TeamScope {
+    # チームの担当範囲の地図（汎用ナレッジの team/scope.json）。なければ $null
+    #   { "team": "チーム名", "own": [パターン], "others": [{ "team": "…", "paths": [パターン] }], "exclude": [パターン] }
+    #   パターンは「システム名/元の相対パス」に当てる。* は / を含まない任意の文字列、** は / を含む任意の文字列
+    param([Parameter(Mandatory)][string]$Root)
+    $shared = Get-SharedKnowledgeDir $Root
+    if (-not $shared) { return $null }
+    $f = Join-Path $shared 'team/scope.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    return ((Read-Utf8File $f) | ConvertFrom-Json)
+}
+
+function ConvertTo-GlobRegex {
+    param([Parameter(Mandatory)][string]$Pattern)
+    $p = ($Pattern -replace '\\', '/').Trim()
+    $rx = [regex]::Escape($p)
+    $rx = $rx -replace '\\\*\\\*/', '(?:.*/)?'
+    $rx = $rx -replace '\\\*\\\*', '.*'
+    $rx = $rx -replace '\\\*', '[^/]*'
+    $rx = $rx -replace '\\\?', '[^/]'
+    return ('^' + $rx + '$')
+}
+
+function Get-ScopeClass {
+    # ファイル（システム名/元の相対パス）が、チームの担当範囲のどこに入るか
+    #   Class : exclude（対象外）/ other（他チーム）/ own（自チーム）/ unknown（地図にない）/ none（地図がない）
+    #   Team  : other のときのチーム名
+    param($Scope, [Parameter(Mandatory)][string]$File)
+    $file = ($File -replace '\\', '/').Trim()
+    if ($null -eq $Scope) { return [pscustomobject]@{ Class = 'none'; Team = $null } }
+    foreach ($p in @($Scope.exclude)) { if ($p -and $file -match (ConvertTo-GlobRegex ([string]$p))) { return [pscustomobject]@{ Class = 'exclude'; Team = $null } } }
+    foreach ($o in @($Scope.others)) {
+        if (-not $o) { continue }
+        foreach ($p in @($o.paths)) { if ($p -and $file -match (ConvertTo-GlobRegex ([string]$p))) { return [pscustomobject]@{ Class = 'other'; Team = [string]$o.team } } }
+    }
+    foreach ($p in @($Scope.own)) { if ($p -and $file -match (ConvertTo-GlobRegex ([string]$p))) { return [pscustomobject]@{ Class = 'own'; Team = [string]$Scope.team } } }
+    return [pscustomobject]@{ Class = 'unknown'; Team = $null }
+}
+
 function Get-TargetFileList {
     # 対象ファイルの一覧（tasks/<案件ID>-files.md の表）を読む
     #   | ファイル | 種別 | 設計項目 | 理由 |  ファイルは「システム名/元の相対パス」、種別は 変更 / 追加
@@ -567,7 +606,7 @@ function Get-TargetFileList {
     $lines = Get-TextLines $fm.Body
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $l = $lines[$i].Trim()
-        if (-not $l.StartsWith('|')) { continue }
+        if (-not $l.StartsWith('|')) { if ($header) { break }; continue }   # 最初の表（対象ファイル）だけを読む
         $cells = @($l.Trim('|').Split('|') | ForEach-Object { $_.Trim() })
         if (-not $header) { if ($cells[0] -eq 'ファイル') { $header = $cells }; continue }
         if ($cells[0] -match '^-+$') { continue }

@@ -117,6 +117,18 @@
 | 同時に動かすエージェントの数の上限を設定できる（既定は上限なし） | `.harness/config.json` の `agent.maxParallel` |
 | 古い記述（ソースの形式のチェック、ベースライン、計画の承認）を整理 | 各ドキュメント |
 
+## 第2.13段階（済）：チームの担当範囲を学ぶ
+
+いろいろなチームのソースが混ざった既存システムで、過去の案件の影響調査から自チームの範囲を学び、ハーネスをチームに合わせる。
+
+| 内容 | 置き場所 |
+|---|---|
+| A. 影響調査の記録（対象ファイルと結果、他チームへの依頼、対象外）を、完了確認の merge で汎用ナレッジに残す | `tools/record-impact.ps1`、`check-complete.ps1 -Merge` |
+| B. 振り返り（調べすぎ・後から追加の件数）を記録し、集計する | `tools/record-impact.ps1`、`tools/report-metrics.ps1` |
+| C. 担当範囲の地図（自チーム・他チーム・対象外）。planner が下書きし、人が反映する。他チームの範囲・対象外のファイルを「変更」にするとコピーで止める（「範囲外の変更」と理由があれば通す） | `team/scope.json`、`tools/apply-team-profile.ps1`、`tools/copy-sources.ps1` |
+| D. 機能の索引（機能、入口、関連ファイル）と、過去の記録の検索 | `team/features.md`、`tools/search-impact.ps1` |
+| E. 地図と索引を載せたチームの instructions と、影響調査の手順の Skill | `tools/build-team-instructions.ps1`、`.github/skills/team-profile/` |
+
 ## 第3段階：運用と測定
 
 - 基準タスクを決め、`report-metrics.ps1` で合格率と再実行の回数を比べる運用を始める
