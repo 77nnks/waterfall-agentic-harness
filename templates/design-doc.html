@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="project" content="P-XXXX-XX">
+<meta name="status" content="作成中">
+<title>詳細設計書：<案件名></title>
+<link rel="stylesheet" href="design.css">
+</head>
+<body>
+<!--
+ルール
+- 構造タグ（h1〜h4、p、ul、table）だけを使い、装飾は design.css に分ける
+- 設計項目ごとに section と id を付ける（基本設計 BD-xxx、詳細設計 DD-xxx。IDは案件ごとに独立）
+- 詳細設計の項目には、元の基本設計の項目を data-from で書く
+- 1行に1要素を書く
+- meta の status は「作成中」か「承認済み」。点検の指摘に対応し、人が承認したら「承認済み」に書き換える（設計の承認）
+- 書いたら tools/check-design.ps1 でチェックする
+-->
+<h1>詳細設計書：<案件名></h1>
+
+<section id="BD-001">
+<h2>BD-001 設定読み込みの信頼性向上</h2>
+<p>設定サーバーが応答しない場合でも、アプリケーションが停止しないようにする。</p>
+</section>
+
+<section id="DD-001" data-from="BD-001">
+<h2>DD-001 設定読み込みのタイムアウト</h2>
+<p>設定サーバーからの読み込みに、タイムアウトを設ける。</p>
+<h3>処理</h3>
+<ul>
+<li>読み込み要求を送信し、応答を待つ。</li>
+<li>5秒以内に応答がなければ、読み込みを中止する。</li>
+</ul>
+<h3>異常時</h3>
+<table>
+<tr><th>条件</th><th>動作</th><th>戻り値</th></tr>
+<tr><td>タイムアウト</td><td>読み込みを中止し、ログに記録する</td><td>ERR_TIMEOUT</td></tr>
+</table>
+</section>
+
+</body>
+</html>

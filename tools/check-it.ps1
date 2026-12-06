@@ -1,0 +1,92 @@
+﻿<#
+.SYNOPSIS
+  結合テスト項目（tasks/<案件ID>-it.md、templates/integration-test.md の形式）をチェックする。
+
+.DESCRIPTION
+  - frontmatter の project、design、status（作成中 / 作成済み）
+  - 各項目のIDが IT-001 の形で重複していないか、設計項目IDが設計書にあるか、参照した過去指摘があるか
+  - 設計書の詳細設計（DD-）のうち、どの項目にも対応していないもの
+    （「## 対応する項目がない設計項目」にIDと理由を書いたものは除く。status が作成中なら警告、作成済みならエラー）
+  結合テストの実施と結果の記録は、このハーネスの範囲外（次の工程で人が行う）。
+
+.EXAMPLE
+  pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-it.ps1 -Path tasks/P-2026-07-it.md
+#>
+param(
+    [Parameter(Mandatory)][string]$Path,
+    [string]$Root,
+    [switch]$AsJson
+)
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'lib/Harness.psm1') -Force
+if (-not $Root) { $Root = Get-RepoRoot (Split-Path -Parent ([System.IO.Path]::GetFullPath($Path))) }
+
+$errors = New-Object System.Collections.ArrayList
+$warnings = New-Object System.Collections.ArrayList
+$fm = Read-Frontmatter (Read-Utf8File $Path)
+$status = $fm.Meta['status']
+if (-not $fm.Meta['project'] -or $fm.Meta['project'] -match 'XXXX') { [void]$errors.Add('frontmatter: project（案件ID）がありません') }
+if (@('作成中', '作成済み') -notcontains $status) { [void]$errors.Add("frontmatter: status「$status」は 作成中 / 作成済み のどちらかにしてください") }
+
+$designIds = Get-ProjectDesignIds -Root $Root -ProjectId $fm.Meta['project'] -DesignFile $fm.Meta['design']
+$findingIds = Get-AllFindingIds $Root
+
+# 表を読む
+$rows = @()
+$header = $null
+$bodyLines = Get-TextLines $fm.Body
+for ($i = 0; $i -lt $bodyLines.Count; $i++) {
+    $l = $bodyLines[$i].Trim()
+    if (-not $l.StartsWith('|')) { continue }
+    $cells = @($l.Trim('|').Split('|') | ForEach-Object { $_.Trim() })
+    if (-not $header) { if ($cells[0] -eq 'ID') { $header = $cells }; continue }
+    if ($cells[0] -match '^-+$') { continue }
+    $row = @{}
+    for ($c = 0; $c -lt $header.Count; $c++) { $row[$header[$c]] = $(if ($c -lt $cells.Count) { $cells[$c] } else { '' }) }
+    $row['_line'] = $i + $fm.BodyStartLine
+    $rows += $row
+}
+if (-not $header) { [void]$errors.Add('結合テスト項目の表（| ID | 設計項目 | … |）がありません') }
+
+$seen = @{}
+$covered = @{}
+foreach ($r in $rows) {
+    $id = $r['ID']; $p = "$id（$($r['_line'])行目）"
+    if ($id -notmatch '^IT-\d{3,}$') { [void]$errors.Add("$p IDは IT-001 の形にしてください"); continue }
+    if ($seen.ContainsKey($id)) { [void]$errors.Add("$p IDが重複しています") }
+    $seen[$id] = $true
+    $dids = Split-IdList $r['設計項目']
+    if ($dids.Count -eq 0) { [void]$errors.Add("$p 設計項目がありません") }
+    foreach ($d in $dids) {
+        $covered[$d] = $true
+        if ($designIds.Count -gt 0 -and -not $designIds.ContainsKey($d)) { [void]$errors.Add("$p 設計項目 $d が設計書にありません") }
+    }
+    foreach ($k in @('手順', '期待結果')) { if (-not $r[$k]) { [void]$errors.Add("$p ${k}が空です") } }
+    foreach ($f in [regex]::Matches([string]$r['参照した過去指摘'], '[FG]-\d+')) {
+        if (-not $findingIds.ContainsKey($f.Value)) { [void]$errors.Add("$p 指摘 $($f.Value) がナレッジにありません") }
+    }
+}
+
+# 対応する項目がない詳細設計
+$excused = ''
+foreach ($s in (Get-MarkdownSections -Text $fm.Body -Level 2)) { if ($s.Title -match '対応する項目がない') { $excused = ($s.Lines -join "`n") } }
+$designFile = $fm.Meta['design']
+$designName = $(if ($designFile) { [System.IO.Path]::GetFileName($designFile) } else { $null })
+foreach ($d in ($designIds.Keys | Sort-Object)) {
+    if ($d -notmatch '^DD-') { continue }
+    if ($designName -and $designIds[$d] -ne $designName) { continue }
+    if ($covered.ContainsKey($d) -or $excused -match [regex]::Escape($d)) { continue }
+    $msg = "設計項目 $d に対応する結合テスト項目がありません（対象外なら「対応する項目がない設計項目」に理由を書く）"
+    if ($status -eq '作成中') { [void]$warnings.Add($msg) } else { [void]$errors.Add($msg) }
+}
+
+$summary = [pscustomobject]@{ items = $rows.Count }
+if ($AsJson) {
+    [pscustomobject]@{ ok = ($errors.Count -eq 0); status = $status; summary = $summary; errors = @($errors); warnings = @($warnings) } | ConvertTo-Json -Depth 4
+} else {
+    foreach ($e in $errors) { Write-Output "エラー: $e" }
+    foreach ($w in $warnings) { Write-Output "警告: $w" }
+    if ($errors.Count -eq 0) { Write-Output ("OK: {0} 項目（status: {1}）" -f $summary.items, $status) }
+}
+if ($errors.Count -gt 0) { exit 1 }
+exit 0

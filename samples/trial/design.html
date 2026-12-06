@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="project" content="P-TRIAL">
+<meta name="status" content="承認済み">
+<title>詳細設計書：試し（設定読み込みのタイムアウト）</title>
+<link rel="stylesheet" href="design.css">
+</head>
+<body>
+<!-- 実機での確認（docs/verification.md の A5）に使う試し用の設計書。承認済みにしてある -->
+<h1>詳細設計書：試し（設定読み込みのタイムアウト）</h1>
+
+<section id="BD-001">
+<h2>BD-001 設定読み込みの信頼性向上</h2>
+<p>設定サーバーが応答しない場合でも、アプリケーションが停止しないようにする。</p>
+</section>
+
+<section id="DD-001" data-from="BD-001">
+<h2>DD-001 設定読み込みのタイムアウト</h2>
+<p>EC の LoadConfig（src/config/loader.cpp）で、設定サーバーの準備を待つ時間に上限を設ける。</p>
+<h3>処理</h3>
+<ul>
+<li>準備の完了を最大5000ミリ秒待つ。</li>
+<li>5000ミリ秒以内に完了すれば、0 を返す。</li>
+</ul>
+<h3>異常時</h3>
+<table>
+<tr><th>条件</th><th>動作</th><th>戻り値</th></tr>
+<tr><td>タイムアウト</td><td>待つのをやめる</td><td>-1</td></tr>
+</table>
+</section>
+
+<section id="DD-002" data-from="BD-001">
+<h2>DD-002 起動処理での読み込み失敗の扱い</h2>
+<p>EC の main（src/app/main.cpp）で、LoadConfig の戻り値を確認する。</p>
+<h3>処理</h3>
+<ul>
+<li>LoadConfig が -1 を返したら、イベントのハンドルを閉じてから、終了コード 2 で終了する。</li>
+</ul>
+</section>
+
+</body>
+</html>

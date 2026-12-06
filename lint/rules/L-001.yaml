@@ -1,0 +1,8 @@
+# 初期ルール：無期限待機（Windows API）
+id: L-001
+from: 初期ルール
+severity: error
+lang: cpp
+pattern: 'WaitFor(SingleObject|MultipleObjects)(Ex)?\s*\(.*\bINFINITE\b'
+message: 無期限待機になっている。タイムアウトか中断の手段を設けること
+scope: new-code-only

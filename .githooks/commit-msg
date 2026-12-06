@@ -1,0 +1,10 @@
+#!/bin/sh
+# commitメッセージのチェック。中身は tools/githooks/commit-msg.ps1
+root=$(git rev-parse --show-toplevel)
+# PowerShell 7（pwsh）を優先し、なければ Windows PowerShell 5.1 を使う
+if command -v pwsh >/dev/null 2>&1; then ps=pwsh
+elif command -v pwsh.exe >/dev/null 2>&1; then ps=pwsh.exe
+elif command -v powershell.exe >/dev/null 2>&1; then ps=powershell.exe
+else echo "commit-msg: PowerShell が見つかりません" >&2; exit 1
+fi
+exec "$ps" -NoProfile -ExecutionPolicy Bypass -File "$root/tools/githooks/commit-msg.ps1" -MessageFile "$1"

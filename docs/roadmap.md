@@ -1,0 +1,126 @@
+# ロードマップ
+
+## 第1段階（済）：骨格と設定
+
+- 常時ルール（`AGENTS.md`、`.github/copilot-instructions.md`、`.github/instructions/`）
+- 役割エージェント（planner / implementer / reviewer）
+- 工程Skill（design-check、task-breakdown、check-and-retry（旧 build-and-check）、review-diff、search-knowledge、propose-knowledge）
+- テンプレート（tasks、エスカレーション票、案件MD、ナレッジ提案、設計書HTML、Lintルール）
+- 設計の考え方（`docs/design-overview.md`）
+
+## 第2段階（済）：スクリプトとフック
+
+| 項目 | 置き場所 |
+|---|---|
+| タスク定義のチェック | `tools/check-tasks.ps1` |
+| 並行実行の判定と worktree の作成 | `tools/schedule-tasks.ps1` |
+| 案件MDのチェック | `tools/lint-findings.ps1` |
+| ナレッジの反映 | `tools/apply-knowledge.ps1` |
+| 独自Lintルールの実行・検出テスト | `tools/lint/run-lint.ps1`、`tools/lint/test-rules.ps1` |
+| 編集の制限（ナレッジ本体、設計書、ベースライン、フック、タスクの範囲外） | `.github/hooks/harness.json`、`tools/hooks/pre-tool-use.ps1` |
+| 編集後のチェック（tasks、案件MD、ソースのLint） | `tools/hooks/post-tool-use.ps1` |
+| commit前チェック（Lint、ベースライン、NGワード） | `.githooks/pre-commit`、`tools/githooks/pre-commit.ps1` |
+| commitメッセージのチェック（タスクID、ナレッジ本体の変更） | `.githooks/commit-msg`、`tools/githooks/commit-msg.ps1` |
+| 動作確認 | `tests/run-tests.ps1` |
+
+案件MDを指摘1件ずつのファイルに分割するスクリプトは、承認ゲートを通す流れ（案件MD → 提案 → 判定 → 反映）にしたため作らない。
+
+## 第2.5段階（済）：未決定事項の実装
+
+| ID | 内容 | 置き場所 |
+|---|---|---|
+| B1 | 計画が承認済み（`status: 承認済み`）でなければ worktree を作らない | `tools/schedule-tasks.ps1` |
+| B2 | tasks ファイルに「状態」欄（未着手 / 実装中 / 保留 / 完了）。スクリプトが書き換えて `[TASKS]` で commit | `schedule-tasks`、`integrate-tasks`、`set-task-status` |
+| B3 | planner・reviewer の編集範囲を、エージェントごとのフックで制限 | `.github/agents/*.agent.md` の `hooks`、`tools/hooks/pre-tool-use.ps1 -Agent` |
+| B4 | 汎用ナレッジは submodule を使わず、`.harness/config.json` のパスで参照（今はローカル、将来は共有フォルダ） | `tools/init-shared-knowledge.ps1`、`tools/search-knowledge.ps1` |
+| B5 | 外部の静的解析は、変更した行の警告だけを報告 | `tools/lint/run-static-analysis.ps1`、`lint/static-analysis.json` |
+| C1 | レビューで合格したタスクを `release/<案件ID>` に merge し、worktree を片付ける | `tools/integrate-tasks.ps1` |
+| C2 | レビュー結果は `tasks/reviews/<タスクID>.md`、結合テスト項目は `tasks/<案件ID>-it.md` | `templates/review.md`、`templates/integration-test.md` |
+
+## 第2.6段階（済）：ビルドと測定
+
+| ID | 内容 | 置き場所 |
+|---|---|---|
+| A4 | ビルド手順（MSBuild、make・独自スクリプト）を設定ファイルに書き、出力をビルドログに保存。ログのコンパイラ警告（MSVC・gcc形式）を変更行だけチェック。cppcheck は入っていれば使う（**第2.8段階でビルドの仕組みは削除**） | `lint/static-analysis.json` |
+| C3 | 試行の回数を記録し、合格率・一発合格率・平均再実行回数・保留数を集計 | `tools/run-checks.ps1`、`tools/report-metrics.ps1`、`tasks/metrics/` |
+
+## 第2.7段階（済）：全体の作りこみ
+
+| 分類 | 内容 | 置き場所 |
+|---|---|---|
+| 工程の強化 | 設計書HTMLの書き方チェック（meta の project・status、IDの形と重複、`data-from`）。設計項目IDは案件ごとに独立 | `tools/check-design.ps1` |
+| 工程の強化 | ゲート0の強制：設計書が承認済みでなければ、タスク定義がエラーになり、worktree も作れない | `tools/check-tasks.ps1` |
+| 工程の強化 | 結合テスト項目のチェック（全詳細設計への対応、実施済みなら結果・実施日・実施者） | `tools/check-it.ps1`、フック |
+| 工程の強化 | 出荷判定（ゲート2）の7項目をまとめて判定し、結果を残す | `tools/check-release.ps1`（**第2.8段階で完了確認 `check-complete.ps1` に置き換え**） |
+| 導入と運用 | 対象のリポジトリへの導入と更新、環境の診断、案件の開始 | `tools/install-harness.ps1`、`tools/doctor.ps1`、`tools/new-project.ps1` |
+| 使いやすさ | 案件の状況と次にすることの表示、Copilot への「次は何をすればいい？」に答える Skill | `tools/status.ps1`、`.github/skills/harness-guide/` |
+| 運用マニュアル | 役割、工程ごとの手順、困ったとき、調整、導入と更新 | `docs/operation-manual.md` |
+
+## 第2.8段階（済）：ハーネスを薄くする
+
+人の手を最小限にし、ゴールを「実装の完了と、独自Lint・cppcheck の結果の確認」までに絞りました。
+
+| ID | 決定 | 置き場所 |
+|---|---|---|
+| D1 | 承認・合格の記録をエージェントが書けないようにする：planner はレビュー結果を書けない、完了確認の結果はエージェントが書けない、`check-complete -Merge` はエージェントが実行できない。「完了」の状態だけを書き換えても、統合の記録がなければ完了確認で見つかる | `tools/hooks/pre-tool-use.ps1`、`tools/check-complete.ps1` |
+| D2 | 設計変更は仕組みを作らず運用で対応（人が直し、planner が影響を洗い出す。漏れは check-tasks と完了確認で検出） | `docs/operation-manual.md`、task-breakdown Skill |
+| D3 | 客先のソースと設計書を Copilot に読ませることは許可済み | - |
+| D4 | ビルドの仕組みを削除。機械チェックは独自Lint＋cppcheck（必須） | `tools/run-checks.ps1`、`lint/static-analysis.json` |
+| D5 | 人が止めるのは「設計の承認」と「完了確認」だけ。計画は `check-tasks.ps1` が通れば自動で開始（全詳細設計への対応を必須にした）。ナレッジの判定はゲートにしない | `tools/schedule-tasks.ps1`、`tools/check-tasks.ps1` |
+| D6 | 出荷判定を完了確認に置き換え、`-Merge` で main への merge まで行う。結合テストは項目の作成だけ（実施と結果の記録はハーネスの範囲外） | `tools/check-complete.ps1`、`tools/check-it.ps1` |
+| D7 | 納品物の形式はハーネスの対象外。複数案件の競合は運用（先に完了した案件から merge）。人が引き取ったタスクも同じチェックとレビューを通す | `docs/operation-manual.md` |
+
+## 第2.9段階（済）：まとめ役と変更前後のフォルダ
+
+| ID | 決定 | 置き場所 |
+|---|---|---|
+| E1 | まとめ役で全自動にする。設計の承認の後から、影響調査・コピー・タスク分解・結合テスト項目・実装・レビュー・統合まで。同時実行数は上限なし、Copilot CLI の権限は `--allow-all`、差し戻しは2回まで | `tools/run-project.ps1` |
+| E2 | ビルドしない代わりに、コンパイルの整合（型・include・シグネチャ・呼び出し元）を reviewer の観点に加える | review-diff Skill |
+| E3 | C# は独自Lint＋レビューのまま | - |
+| E4 | エージェントごとのフックが動くかは実機で確認する（Copilot CLI ではドキュメントで説明されている） | `docs/verification.md` A3・A5 |
+| E5 | ファイルは1案件＝1リポジトリで、`01_変更前`・`02_変更後`（システム名＋元の相対パス）に置く。影響調査は planner、コピーは自動。既存システムは読むだけ（フックで止める）。Lint と cppcheck は `01_変更前` から変わった行だけを見るので、include が見つからない警告などは問題にしない。既存システムに戻すのは範囲外 | `tools/add-system.ps1`、`tools/copy-sources.ps1`、`templates/target-files.md` |
+| E6 | バックアップはハーネスの対象外 | - |
+| E7 | エージェントの呼び出し回数を記録する（止めはしない） | `tasks/metrics/<案件ID>-agents.csv`、`tools/report-metrics.ps1` |
+| E8 | 他のメンバーへの展開は後で考える | 第3段階 |
+
+## 第2.10段階（済）：1案件＝1リポジトリに合わせた整理
+
+| ID | 決定 | 置き場所 |
+|---|---|---|
+| F1 | 承認した指摘と Lint ルールは、すべて汎用ナレッジに入れる（案件／汎用の区別をなくす。「共有」欄は属性として残す）。却下の記録も汎用ナレッジへ | `tools/apply-knowledge.ps1`、`tools/init-shared-knowledge.ps1` |
+| F2 | `new-project.ps1 -Dir` が案件のリポジトリを作り、ハーネスを入れ、ハーネスのリポジトリの `.harness/config.json` をコピーしてフックを有効にする。Lint のベースラインは削除 | `tools/new-project.ps1`、`tools/lint/run-lint.ps1` |
+| F3 | エージェントが失敗して何も変わっていなければ、少し待って1回だけやり直す | `tools/run-project.ps1` |
+| F4 | `run-project.ps1 -Retry <タスクID>` で保留のタスクを再開する | `tools/run-project.ps1` |
+| F5 | コピー元・更新日時・SHA256 を `01_変更前/コピー記録.csv` に残す（記録だけ） | `tools/copy-sources.ps1` |
+| F6 | サンプルを変更前後のフォルダの形に直す | `samples/` |
+
+## 第3段階：運用と測定
+
+- 基準タスクを決め、`report-metrics.ps1` で合格率と再実行の回数を比べる運用を始める
+- Lintルールごとの検出回数・抑制回数を記録する
+- ナレッジが増えたら、検索をMCPサーバーに置き換える
+- 部下など他のメンバーへの展開（入門ガイド、複数人での運用）
+- 静的解析（clang-tidy、cppcheck、Roslynアナライザ）の結果にもベースライン差分を適用する
+
+## 確認済みの仕様（2026年12月時点）
+
+| 項目 | 内容 |
+|---|---|
+| Copilotのフック | `.github/hooks/*.json`（`version: 1`）。`preToolUse` で `permissionDecision: "deny"` を返すと止まる。`powershell` と `bash` のコマンドを別々に書ける |
+| エージェントの `model` | 実行環境のモデルID。VS Codeの補完に出る値に合わせる。配列なら先頭から使えるものが選ばれる |
+| エージェントの `skills` | Copilotハーネスで、エージェントに読み込むSkillを指定できる |
+| `handoffs` | Localハーネスのみ。Copilotハーネスでは使えないため削除した |
+| Skillの `context: fork` | 別のサブエージェントで実行する（実験的な機能） |
+| エージェントごとのフック | agentファイルの `hooks` に書く。リポジトリのフックに加えて実行される。コマンドは `command`（共通）と `windows` などの環境別で書く |
+
+## 実機で確認が必要な点
+
+手順は [verification.md](verification.md) にまとめています。
+
+- cppcheck が動き、変更した行の警告を読めるか
+
+- `.agent.md` の `model` のモデルID（`gpt-6-luna` など）が、実際の環境の補完と一致するか
+- ファイル編集ツール（`create`、`edit`）の引数の形。`.harness/config.json` に `"hookLog": true` を書くと、フックが受け取った入力を `.harness/hook-log.jsonl` に記録するので、それで確認する
+- エージェントごとのフック（planner・reviewer の `hooks`）が VS Code の Copilot ハーネスでも動くか（GitHub のドキュメントでは Copilot CLI 向けの機能として説明されている）
+- Windows 上の PowerShell 7 で `tests/run-tests.ps1` がすべて通るか（Linux 上の 7.6 と 7.7 では確認済み）
+- PowerShell 7 がないPCで Git のフックを使う場合は、Windows PowerShell 5.1 でも通るか

@@ -1,0 +1,23 @@
+{
+  "failOn": "warning",
+  "tools": [
+    {
+      "name": "cppcheck",
+      "enabled": true,
+      "lang": "cpp",
+      "perFile": true,
+      "command": "cppcheck --enable=warning,style,performance,portability --quiet --template={file}:{line}:{column}:{severity}:{id}:{message} {file}",
+      "pattern": "^(?<file>(?:[A-Za-z]:)?[^:]+):(?<line>\\d+):\\d+:(?<severity>[a-z]+):(?<rule>[^:]+):(?<message>.*)$",
+      "required": true
+    },
+    {
+      "name": "clang-tidy",
+      "enabled": false,
+      "lang": "cpp",
+      "perFile": true,
+      "command": "clang-tidy {file} --quiet -p build",
+      "pattern": "^(?<file>(?:[A-Za-z]:)?[^:]+):(?<line>\\d+):\\d+:\\s+(?<severity>warning|error):\\s+(?<message>.*?)(?:\\s+\\[(?<rule>[^\\]]+)\\])?$",
+      "required": false
+    }
+  ]
+}

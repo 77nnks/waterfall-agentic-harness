@@ -1,0 +1,98 @@
+﻿<#
+.SYNOPSIS
+  案件の状況を一覧で表示し、次にすることを示す。
+
+.DESCRIPTION
+  tasks/*.md（-it.md と -complete.md を除く）ごとに、次を表示する。
+    設計書の状態（設計の承認）、タスク定義のチェック結果、タスクの状態の内訳、
+    レビュー結果、エスカレーション票、結合テストの状況、測定の記録（合格率など）
+  最後に「次にすること」を1つ示す。
+
+.EXAMPLE
+  pwsh -NoProfile -ExecutionPolicy Bypass -File tools/status.ps1
+.EXAMPLE
+  pwsh -NoProfile -ExecutionPolicy Bypass -File tools/status.ps1 -Project P-2026-07
+#>
+param([string]$Project, [string]$Root, [switch]$AsJson)
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'lib/Harness.psm1') -Force
+if (-not $Root) { $Root = Get-RepoRoot }
+
+$tasksDir = Join-Path $Root 'tasks'
+$taskFiles = @()
+if (Test-Path -LiteralPath $tasksDir) {
+    $taskFiles = @(Get-ChildItem -LiteralPath $tasksDir -Filter '*.md' -File | Where-Object { $_.BaseName -notmatch '-(it|complete)$' })
+}
+$all = @()
+foreach ($f in $taskFiles) {
+    $parsed = Get-TaskList $f.FullName
+    $pid_ = $parsed.Meta['project']
+    if (-not $pid_) { continue }
+    if ($Project -and $pid_ -ne $Project) { continue }
+    $rel = "tasks/$($f.Name)"
+
+    $designStatus = '設計書なし'
+    $dr = $parsed.Meta['design']
+    if ($dr -and (Test-Path -LiteralPath (Join-Path $Root $dr))) { $designStatus = (Get-DesignInfo (Join-Path $Root $dr)).Status }
+
+    $plan = 'タスクなし'
+    if ($parsed.Tasks.Count -gt 0) {
+        & (Join-Path $PSScriptRoot 'check-tasks.ps1') -Path $f.FullName -Root $Root | Out-Null
+        $plan = $(if ($LASTEXITCODE -eq 0) { 'チェックOK' } else { 'エラーあり' })
+    }
+
+    $counts = [ordered]@{ '未着手' = 0; '実装中' = 0; '保留' = 0; '完了' = 0 }
+    foreach ($t in $parsed.Tasks) { if ($counts.Contains($t.Status)) { $counts[$t.Status]++ } }
+
+    $reviews = @{}
+    foreach ($t in $parsed.Tasks) {
+        $rf = Join-Path $Root "tasks/reviews/$($t.Id).md"
+        if (Test-Path -LiteralPath $rf) { $reviews[$t.Id] = (Read-Frontmatter (Read-Utf8File $rf)).Meta['判定'] }
+    }
+    $toIntegrate = @($parsed.Tasks | Where-Object { $_.Status -eq '実装中' -and $reviews[$_.Id] -eq '合格' } | ForEach-Object { $_.Id })
+    $returned = @($parsed.Tasks | Where-Object { $_.Status -eq '実装中' -and $reviews[$_.Id] -eq '差し戻し' } | ForEach-Object { $_.Id })
+    $escalations = @($parsed.Tasks | Where-Object { $_.Status -ne '完了' -and (Test-Path -LiteralPath (Join-Path $Root "tasks/escalations/$($_.Id).md")) } | ForEach-Object { $_.Id })
+
+    $itStatus = 'なし'; $itSummary = $null; $itOk = $false
+    $itPath = Join-Path $Root "tasks/$pid_-it.md"
+    if (Test-Path -LiteralPath $itPath) {
+        $it = ((& (Join-Path $PSScriptRoot 'check-it.ps1') -Path $itPath -Root $Root -AsJson) | Out-String) | ConvertFrom-Json
+        $itStatus = $it.status; $itSummary = $it.summary; $itOk = [bool]$it.ok
+    }
+    $metrics = $null
+    $mf = Join-Path $Root "tasks/metrics/$pid_.csv"
+    if (Test-Path -LiteralPath $mf) { $metrics = (((& (Join-Path $PSScriptRoot 'report-metrics.ps1') -Project $pid_ -Root $Root -AsJson) | Out-String) | ConvertFrom-Json).summary }
+
+    # 次にすること
+    $next = $null
+    $runText = "まとめ役を実行する（止まった所から続きを進める）：tools/run-project.ps1 -Path $rel"
+    if ($designStatus -ne '承認済み') { $next = "設計書（$dr）を書いて点検し、status を「承認済み」にする（設計の承認）。今の状態：$designStatus" }
+    elseif ($escalations.Count -gt 0) { $next = "エスカレーション票（tasks/escalations/）を確認し、分け直すか引き取る：$($escalations -join ', ')。直したら $runText" }
+    elseif ($plan -ne 'チェックOK' -or $counts['未着手'] -gt 0 -or $counts['実装中'] -gt 0) { $next = $runText }
+    elseif ($counts['保留'] -gt 0) { $next = "保留のタスクの扱いを決める（$($counts['保留']) 件）" }
+    elseif ($itStatus -ne '作成済み' -or -not $itOk) { $next = "結合テスト項目（tasks/$pid_-it.md）を作り、status を「作成済み」にする（今：$itStatus）。$runText でも作られる" }
+    else { $next = "完了確認を行う：tools/check-complete.ps1 -Path $rel -Report -Merge" }
+
+    $all += [pscustomobject]@{
+        Project = $pid_; TasksFile = $rel
+        Design = $designStatus; Plan = $plan; Counts = $counts
+        ToIntegrate = $toIntegrate; Returned = $returned; Escalations = $escalations
+        It = $itStatus; ItSummary = $itSummary; Metrics = $metrics; Next = $next
+    }
+}
+
+if ($AsJson) { ConvertTo-Json -InputObject @($all) -Depth 5; exit 0 }
+if ($all.Count -eq 0) { Write-Output '案件がありません。tools/new-project.ps1 で始めてください。'; exit 0 }
+foreach ($p in $all) {
+    Write-Output "■ $($p.Project)（$($p.TasksFile)）"
+    Write-Output ("  設計書：{0}　タスク定義：{1}" -f $p.Design, $p.Plan)
+    Write-Output ("  タスク：未着手 {0} / 実装中 {1} / 保留 {2} / 完了 {3}" -f $p.Counts['未着手'], $p.Counts['実装中'], $p.Counts['保留'], $p.Counts['完了'])
+    if ($p.ToIntegrate.Count -gt 0) { Write-Output ("  統合待ち（レビュー合格）：{0}" -f ($p.ToIntegrate -join ', ')) }
+    if ($p.Returned.Count -gt 0) { Write-Output ("  差し戻し：{0}" -f ($p.Returned -join ', ')) }
+    if ($p.Escalations.Count -gt 0) { Write-Output ("  エスカレーション：{0}" -f ($p.Escalations -join ', ')) }
+    if ($p.ItSummary) { Write-Output ("  結合テスト項目：{0}（{1} 項目）" -f $p.It, $p.ItSummary.items) }
+    else { Write-Output ("  結合テスト項目：{0}" -f $p.It) }
+    if ($p.Metrics) { Write-Output ("  測定：合格率 {0}%、平均再実行 {1} 回、保留 {2}" -f $p.Metrics.passRate, $p.Metrics.averageReruns, $p.Metrics.held) }
+    Write-Output "  次にすること：$($p.Next)"
+}
+exit 0

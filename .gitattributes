@@ -1,0 +1,6 @@
+# PowerShell スクリプトは Windows の改行で扱う
+*.ps1   text eol=crlf
+*.psm1  text eol=crlf
+
+# Git フック（sh）は LF でないと動かない
+.githooks/*  text eol=lf

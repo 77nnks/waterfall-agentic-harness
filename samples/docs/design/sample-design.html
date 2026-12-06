@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="project" content="P-SAMPLE">
+<meta name="status" content="承認済み">
+<title>詳細設計書：設定読み込みの改修（サンプル）</title>
+</head>
+<body>
+<h1>詳細設計書：設定読み込みの改修（サンプル）</h1>
+
+<section id="BD-001">
+<h2>BD-001 設定読み込みの信頼性向上</h2>
+<p>設定サーバーが応答しない場合でも、アプリケーションが停止しないようにする。</p>
+</section>
+
+<section id="DD-001" data-from="BD-001">
+<h2>DD-001 設定読み込みのタイムアウト</h2>
+<p>設定サーバーからの読み込みに、5秒のタイムアウトを設ける。</p>
+<table>
+<tr><th>条件</th><th>動作</th><th>戻り値</th></tr>
+<tr><td>タイムアウト</td><td>読み込みを中止し、ログに記録する</td><td>ERR_TIMEOUT</td></tr>
+</table>
+</section>
+
+<section id="DD-002" data-from="BD-001">
+<h2>DD-002 呼び出し元でのタイムアウト処理</h2>
+<p>ERR_TIMEOUT を受け取ったら、前回の設定値で動作を続ける。</p>
+</section>
+
+<section id="DD-003" data-from="BD-001">
+<h2>DD-003 読み込み結果のログ出力</h2>
+<p>読み込みの成否と所要時間をログに出力する。</p>
+</section>
+
+<section id="DD-004" data-from="BD-001">
+<h2>DD-004 ログ出力の書式</h2>
+<p>ログの1行目に、設定ファイルのバージョンを出力する。</p>
+</section>
+</body>
+</html>

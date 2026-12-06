@@ -1,0 +1,48 @@
+# tools
+
+判定・反映用のスクリプトです。すべて PowerShell で、正式な実行環境は **PowerShell 7（`pwsh`）** です。Windows 標準の PowerShell 5.1 でも動く書き方にしています（Git のフックは、PowerShell 7 がないPCでは 5.1 で動くため）。
+
+実行するときは、実行ポリシーに左右されないように次の形で呼び出します。
+
+```sh
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引数>
+```
+
+| スクリプト | 用途 | 実行する人 |
+|---|---|---|
+| `install-harness.ps1` | ハーネスを対象のリポジトリにコピーする。`-Update` で新しい版に更新（案件で書き換えるファイルは残す） | 人（ハーネスのリポジトリで実行） |
+| `doctor.ps1` | 環境（PowerShell、Git、フック、モデルID、静的解析ツール）を診断し、直し方を表示する | 人 |
+| `new-project.ps1` | 案件を始める。`-Dir` を付けてハーネスのリポジトリで実行すると、案件のリポジトリを作ってハーネスと設定（`.harness/config.json`）を入れ、フックを有効にする。統合ブランチ `release/<案件ID>`、ひな形、`01_変更前`・`02_変更後` を作る | 人 |
+| `add-system.ps1` | 既存システムのソースの場所（システム名とフォルダ）を `.harness/config.json` に登録する（PCごと） | 人 |
+| `run-project.ps1` | まとめ役。設計の承認の後に、影響調査・コピー・タスク分解・結合テスト項目・実装・レビュー・統合までを Copilot CLI で自動で進める。一時的な失敗は1回やり直す。`-Retry <タスクID>` で保留のタスクを再開 | **人のみ** |
+| `copy-sources.ps1` | 対象ファイルの一覧（`tasks/<案件ID>-files.md`）に従って、既存システムから `01_変更前`・`02_変更後` にコピーし、コピー元・更新日時・SHA256 を `01_変更前/コピー記録.csv` に残す | まとめ役、人 |
+| `status.ps1` | 案件ごとの状況（設計・計画の承認、タスクの状態、統合待ち、差し戻し、結合テスト）と次にすることを表示する | 人、planner（harness-guide） |
+| `install-hooks.ps1` | Gitのフックを有効にし、`.harness/` を作る（PCごとに1回） | 人 |
+| `init-shared-knowledge.ps1` | 汎用ナレッジのリポジトリを用意し、`.harness/config.json` にパスを書く | 人 |
+| `run-checks.ps1` | 独自Lint・静的解析（cppcheck）をまとめて実行し、試行の回数を `.harness/metrics.json` に記録する | implementer |
+| `report-metrics.ps1` | `tasks/metrics/*.csv` から合格率と再実行回数、エージェントの呼び出し回数を集計する | 人 |
+| `check-design.ps1` | 設計書HTMLの書き方（meta、IDの形と重複、`data-from`、見出し）をチェックする | 人、planner |
+| `check-tasks.ps1` | タスク定義の必須項目と参照先、状態、全詳細設計への対応をチェックする。参照する設計書が承認済みでなければエラー。通れば実装を始められる | planner、フック |
+| `check-it.ps1` | 結合テスト項目をチェックする（全詳細設計への対応） | planner、フック |
+| `check-complete.ps1` | 完了確認：全タスクの完了と統合の記録、レビュー、結合テスト項目、対応表、独自Lint・cppcheck の結果をまとめて確認する。`-Report` で結果を残し、`-Merge` で main に merge する | **人のみ**（`-Merge`） |
+| `schedule-tasks.ps1` | 実行順（ウェーブ）を決める。`-CreateWorktrees` で、チェックが通った計画からタスクごとの worktree を作る | planner（表示のみ）、人 |
+| `integrate-tasks.ps1` | レビューで合格したタスクを統合ブランチに merge し、worktree を片付ける | **人のみ** |
+| `set-task-status.ps1` | タスクの状態を書き換える（保留にするときなど） | 人 |
+| `search-knowledge.ps1` | 案件と汎用の両方のナレッジから過去の指摘を検索する | planner、reviewer |
+| `lint-findings.ps1` | 案件MDの書き方をチェックする | planner、フック |
+| `apply-knowledge.ps1` | 判定済みのナレッジ提案を汎用ナレッジに反映する（承認した指摘はすべて G-xxxx） | **人のみ** |
+| `lint/run-lint.ps1` | 独自Lintルールを実行する。`02_変更後` は `01_変更前` から変わった行だけを見る（`-Scope BeforeAfter` は案件全体） | implementer、フック |
+| `lint/run-static-analysis.ps1` | 外部の静的解析を実行し、変更した行の警告だけを報告する（設定は `lint/static-analysis.json`） | implementer、reviewer、統合スクリプト |
+| `lint/test-rules.ps1` | 独自Lintルールの検出テストを実行する（案件と汎用の両方） | 人、planner |
+| `hooks/pre-tool-use.ps1` | Copilotのフック：触ってはいけないファイルの編集などを止める。`-Agent` 付きでエージェントごとの編集範囲を強制する | フック |
+| `hooks/post-tool-use.ps1` | Copilotのフック：編集したファイルをチェックし、修正を促す | フック |
+| `githooks/pre-commit.ps1` | Gitのフック：Lint、NGワード | フック |
+| `githooks/commit-msg.ps1` | Gitのフック：commitメッセージの形式、ナレッジ本体の変更 | フック |
+| `lib/Harness.psm1` | 共通の関数 | - |
+
+## 書き方の決まり
+
+- Windows PowerShell 5.1 でも動く書き方に限る（`??`、三項演算子、`&&`、`ConvertFrom-Json -AsHashtable` は使わない）
+- `.ps1` / `.psm1` は **UTF-8（BOM付き）** で保存する（5.1 が日本語を正しく読むため）
+- 読み書きするファイルは UTF-8（BOMなし）
+- 変更したら `tests/run-tests.ps1` を実行する（できれば `pwsh` と `powershell` の両方で）

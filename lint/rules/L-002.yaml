@@ -1,0 +1,8 @@
+# 初期ルール：空の catch（C#）
+id: L-002
+from: 初期ルール
+severity: error
+lang: csharp
+pattern: '\bcatch\b\s*(\([^)]*\))?\s*\{\s*\}'
+message: 例外を握りつぶしている。ログに残すか、再スローすること
+scope: new-code-only

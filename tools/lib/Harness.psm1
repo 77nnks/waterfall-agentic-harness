@@ -1,0 +1,757 @@
+﻿# ハーネス共通の関数
+# 正式な実行環境は PowerShell 7。Git のフックが 5.1 で動く場合に備えて、5.1 でも動くように書く
+#   - ??、三項演算子、&&、ConvertFrom-Json -AsHashtable は使わない
+#   - ファイルは UTF-8（BOMなし）で読み書きする
+#   - このファイル自体は UTF-8（BOM付き）で保存する（5.1 で日本語を正しく読むため）
+
+$script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+# 変更前後のフォルダ（1案件＝1リポジトリの直下に置く。中は「システム名/元の相対パス」）
+$script:BeforeDir = '01_変更前'
+$script:AfterDir = '02_変更後'
+
+# 日本語のパスを扱うための設定
+#   - git が日本語のパスを "\346\227..." のように表示しないようにする（core.quotepath=false）
+#   - git の出力（UTF-8）を正しく読む
+$env:GIT_CONFIG_COUNT = '1'
+$env:GIT_CONFIG_KEY_0 = 'core.quotepath'
+$env:GIT_CONFIG_VALUE_0 = 'false'
+try { [Console]::OutputEncoding = $script:Utf8NoBom } catch { }
+
+# ---------------------------------------------------------------- 入出力
+
+function Read-Utf8File {
+    param([Parameter(Mandatory)][string]$Path)
+    return [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $Path).ProviderPath, [System.Text.Encoding]::UTF8)
+}
+
+function Write-Utf8File {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $full = [System.IO.Path]::GetFullPath($Path)
+    $dir = [System.IO.Path]::GetDirectoryName($full)
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    [System.IO.File]::WriteAllText($full, $Text, $script:Utf8NoBom)
+}
+
+function Get-TextLines {
+    param([AllowEmptyString()][string]$Text)
+    return ($Text -replace "`r`n", "`n") -split "`n"
+}
+
+function Read-StdinUtf8 {
+    # 標準入力を UTF-8 として読む（Windows PowerShell 5.1 のコンソール文字コードに左右されない）
+    $in = [Console]::OpenStandardInput()
+    $ms = New-Object System.IO.MemoryStream
+    $in.CopyTo($ms)
+    return [System.Text.Encoding]::UTF8.GetString($ms.ToArray()).TrimStart([char]0xFEFF)
+}
+
+function Write-StdoutUtf8 {
+    # 標準出力に UTF-8 で書く（フックの JSON 用）
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $out = [Console]::OpenStandardOutput()
+    $bytes = $script:Utf8NoBom.GetBytes($Text)
+    $out.Write($bytes, 0, $bytes.Length)
+    $out.Flush()
+}
+
+function Set-Utf8Console {
+    # フックの標準入出力で日本語が化けないようにする
+    try {
+        [Console]::OutputEncoding = $script:Utf8NoBom
+        [Console]::InputEncoding = $script:Utf8NoBom
+    } catch { }
+}
+
+# ---------------------------------------------------------------- パス
+
+function Get-RepoRoot {
+    param([string]$StartDir = (Get-Location).ProviderPath)
+    $root = $null
+    try {
+        Push-Location -LiteralPath $StartDir
+        $root = (& git rev-parse --show-toplevel 2>$null)
+    } catch { } finally { Pop-Location }
+    if ($root) { return [System.IO.Path]::GetFullPath(($root | Select-Object -First 1)) }
+    return [System.IO.Path]::GetFullPath($StartDir)
+}
+
+function ConvertTo-RepoPath {
+    # リポジトリルートからの相対パス（区切りは /）に変換する。ルートの外なら $null
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Root)
+    $p = $Path.Trim().Trim('"').Trim("'")
+    if ($p -eq '') { return $null }
+    if ([System.IO.Path]::IsPathRooted($p)) { $full = [System.IO.Path]::GetFullPath($p) }
+    else { $full = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($Root, $p)) }
+    $rootFull = [System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    $fullN = $full -replace '\\', '/'
+    $rootN = $rootFull -replace '\\', '/'
+    if ($fullN.Equals($rootN, [System.StringComparison]::OrdinalIgnoreCase)) { return '' }
+    if ($fullN.StartsWith($rootN + '/', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $fullN.Substring($rootN.Length + 1)
+    }
+    return $null
+}
+
+function Get-PathKey {
+    # 重なり判定用のキー（Windows のファイルシステムに合わせて大文字小文字を区別しない）
+    param([string]$RepoPath)
+    return ($RepoPath -replace '\\', '/').TrimStart('.', '/').ToLowerInvariant()
+}
+
+# ---------------------------------------------------------------- Markdown
+
+function Remove-InlineComment {
+    # 「値  # コメント」のコメントを取り除く。C# のように直前が空白でない # は残す
+    param([AllowEmptyString()][string]$Value)
+    return ($Value -replace '\s+#\s.*$', '' -replace '<!--.*?-->', '').Trim()
+}
+
+function Read-Frontmatter {
+    # 先頭の --- で囲まれた部分を「キー: 値」として読む。値が [a, b] ならリストにする
+    param([AllowEmptyString()][string]$Text)
+    $meta = [ordered]@{}
+    $lines = Get-TextLines $Text
+    if ($lines.Count -lt 2 -or $lines[0].Trim() -ne '---') {
+        return [pscustomobject]@{ Meta = $meta; Body = $Text; BodyStartLine = 1 }
+    }
+    $end = -1
+    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i].Trim() -eq '---') { $end = $i; break } }
+    if ($end -lt 0) { return [pscustomobject]@{ Meta = $meta; Body = $Text; BodyStartLine = 1 } }
+    for ($i = 1; $i -lt $end; $i++) {
+        $m = [regex]::Match($lines[$i], '^([\p{L}_][\p{L}\p{N}_-]*)\s*:\s*(.*)$')
+        if (-not $m.Success) { continue }
+        $v = Remove-InlineComment $m.Groups[2].Value
+        if ($v -match '^\[(.*)\]$') {
+            $items = @()
+            foreach ($x in ($Matches[1] -split ',')) {
+                $t = $x.Trim().Trim('"').Trim("'")
+                if ($t -ne '') { $items += $t }
+            }
+            $meta[$m.Groups[1].Value] = $items
+        } else {
+            $meta[$m.Groups[1].Value] = $v.Trim('"').Trim("'")
+        }
+    }
+    $body = ($lines[($end + 1)..($lines.Count - 1)] -join "`n")
+    return [pscustomobject]@{ Meta = $meta; Body = $body; BodyStartLine = $end + 2 }
+}
+
+function Get-MarkdownSections {
+    # 指定レベルの見出し（既定 ##）ごとに分ける
+    param([AllowEmptyString()][string]$Text, [int]$Level = 2, [int]$LineOffset = 1)
+    $prefix = ('#' * $Level) + ' '
+    $sections = @()
+    $current = $null
+    $lines = Get-TextLines $Text
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line.StartsWith($prefix)) {
+            if ($current) { $sections += $current }
+            $current = [pscustomobject]@{ Title = $line.Substring($prefix.Length).Trim(); Lines = @(); Line = $i + $LineOffset }
+        } elseif ($line -match '^#{1,' + ($Level - 1) + '} ' -and $Level -gt 1) {
+            if ($current) { $sections += $current }
+            $current = $null
+        } elseif ($current) {
+            $current.Lines += $line
+        }
+    }
+    if ($current) { $sections += $current }
+    return ,$sections
+}
+
+function Get-Field {
+    # 「- キー: 値」の値を返す。見つからなければ $null
+    param([string[]]$Lines, [Parameter(Mandatory)][string]$Key)
+    $pattern = '^\s*-\s*' + [regex]::Escape($Key) + '\s*[:：]\s*(.*)$'
+    foreach ($l in $Lines) {
+        $m = [regex]::Match($l, $pattern)
+        if ($m.Success) { return (Remove-InlineComment $m.Groups[1].Value) }
+    }
+    return $null
+}
+
+function Get-ListField {
+    # 「- キー:」の下にインデントされた「- 項目」を配列で返す。同じ行に値があればそれも含める
+    param([string[]]$Lines, [Parameter(Mandatory)][string]$Key)
+    $pattern = '^(\s*)-\s*' + [regex]::Escape($Key) + '\s*[:：]\s*(.*)$'
+    $items = @()
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $m = [regex]::Match($Lines[$i], $pattern)
+        if (-not $m.Success) { continue }
+        $indent = $m.Groups[1].Value.Length
+        $inline = Remove-InlineComment $m.Groups[2].Value
+        if ($inline -ne '') { $items += $inline }
+        for ($j = $i + 1; $j -lt $Lines.Count; $j++) {
+            $n = [regex]::Match($Lines[$j], '^(\s*)-\s+(.*)$')
+            if ($Lines[$j].Trim() -eq '') { continue }
+            if (-not $n.Success -or $n.Groups[1].Value.Length -le $indent) { break }
+            $v = Remove-InlineComment ($n.Groups[2].Value -replace '^\[[ xX]\]\s*', '')
+            if ($v -ne '') { $items += $v }
+        }
+        break
+    }
+    return ,$items
+}
+
+function Split-IdList {
+    param([AllowEmptyString()][string]$Value)
+    $ids = @()
+    if (-not $Value) { return ,$ids }
+    foreach ($x in ($Value -split '[,、，\s]+')) { if ($x.Trim() -ne '') { $ids += $x.Trim() } }
+    return ,$ids
+}
+
+# ---------------------------------------------------------------- タスク
+
+function Get-TaskList {
+    # tasks/*.md を読み、タスクの配列を返す
+    param([Parameter(Mandatory)][string]$Path)
+    $fm = Read-Frontmatter (Read-Utf8File $Path)
+    $tasks = @()
+    foreach ($s in (Get-MarkdownSections -Text $fm.Body -Level 2 -LineOffset $fm.BodyStartLine)) {
+        $m = [regex]::Match($s.Title, '^(T-\d+)\s*(.*)$')
+        if (-not $m.Success) { continue }
+        $lines = @()
+        foreach ($l in $s.Lines) { if ($l.Trim() -eq '---') { break }; $lines += $l }
+        $deps = Get-Field $lines '依存タスク'
+        $depIds = @()
+        if ($deps -and $deps -notmatch '^(なし|-|無し)$') { $depIds = Split-IdList $deps }
+        $tasks += [pscustomobject]@{
+            Id           = $m.Groups[1].Value
+            Title        = $m.Groups[2].Value.Trim()
+            Line         = $s.Line
+            DesignIds    = Split-IdList (Get-Field $lines '設計項目')
+            Files        = Get-ListField $lines '修正するファイル'
+            DependsOn    = $depIds
+            DependsRaw   = $deps
+            Acceptance   = Get-ListField $lines '受け入れ条件'
+            Verification = Get-Field $lines '検証方法'
+            Findings     = Get-Field $lines '参照した過去指摘'
+            Status       = $(if (Get-Field $lines '状態') { Get-Field $lines '状態' } else { '未着手' })
+        }
+    }
+    return [pscustomobject]@{ Meta = $fm.Meta; Tasks = $tasks }
+}
+
+function Get-DesignIds {
+    # 設計書HTMLの <section id="..."> を集める
+    param([Parameter(Mandatory)][string]$DesignDir)
+    $ids = @{}
+    if (-not (Test-Path -LiteralPath $DesignDir)) { return $ids }
+    foreach ($f in (Get-ChildItem -LiteralPath $DesignDir -Filter *.html -Recurse -File)) {
+        $text = Read-Utf8File $f.FullName
+        foreach ($m in [regex]::Matches($text, '<section\b[^>]*\bid\s*=\s*"([^"]+)"')) {
+            $ids[$m.Groups[1].Value] = $f.Name
+        }
+    }
+    return $ids
+}
+
+function Get-DesignInfo {
+    # 設計書HTMLの状態（meta name="status"）、案件ID（meta name="project"）、設計項目の一覧を返す
+    param([Parameter(Mandatory)][string]$Path)
+    $text = Read-Utf8File $Path
+    $meta = @{}
+    foreach ($m in [regex]::Matches($text, '<meta\s+name\s*=\s*"([^"]+)"\s+content\s*=\s*"([^"]*)"')) { $meta[$m.Groups[1].Value] = $m.Groups[2].Value }
+    $lines = Get-TextLines $text
+    $sections = @()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $m = [regex]::Match($lines[$i], '<section\b([^>]*)>')
+        if (-not $m.Success) { continue }
+        $attrs = $m.Groups[1].Value
+        $id = [regex]::Match($attrs, '\bid\s*=\s*"([^"]+)"').Groups[1].Value
+        $from = [regex]::Match($attrs, '\bdata-from\s*=\s*"([^"]*)"').Groups[1].Value
+        $heading = ''
+        for ($j = $i; $j -lt [Math]::Min($i + 4, $lines.Count); $j++) {
+            $h = [regex]::Match($lines[$j], '<h[1-4][^>]*>(.*?)</h[1-4]>')
+            if ($h.Success) { $heading = ($h.Groups[1].Value -replace '<[^>]+>', '').Trim(); break }
+        }
+        $fromIds = Split-IdList ($from -replace ',', ' ')   # Split-IdList は配列を返す（@() で包むと二重になる）
+        $sections += [pscustomobject]@{ Id = $id; From = $fromIds; Heading = $heading; Line = $i + 1 }
+    }
+    return [pscustomobject]@{ Path = $Path; Status = $meta['status']; Project = $meta['project']; Sections = $sections }
+}
+
+function Get-ProjectDesignIds {
+    # 案件の設計項目ID（キー：ID、値：設計書のファイル名）
+    #   meta project がその案件の設計書と、-DesignFile で指定した設計書が対象。
+    #   設計項目IDは案件ごとに独立している（別の案件の BD-001 とは別物）
+    param([Parameter(Mandatory)][string]$Root, [string]$ProjectId, [string]$DesignFile)
+    $ids = @{}
+    $dir = Join-Path $Root 'docs/design'
+    $target = $(if ($DesignFile) { [System.IO.Path]::GetFullPath((Join-Path $Root $DesignFile)) } else { $null })
+    if (-not (Test-Path -LiteralPath $dir)) { return $ids }
+    foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter *.html -Recurse -File)) {
+        $info = Get-DesignInfo $f.FullName
+        $isTarget = ($target -and [System.IO.Path]::GetFullPath($f.FullName) -eq $target)
+        if (-not $isTarget -and (-not $ProjectId -or $info.Project -ne $ProjectId)) { continue }
+        foreach ($s in $info.Sections) { if ($s.Id) { $ids[$s.Id] = $f.Name } }
+    }
+    return $ids
+}
+
+function Get-FindingIds {
+    param([Parameter(Mandatory)][string]$FindingsDir)
+    $ids = @{}
+    if (-not (Test-Path -LiteralPath $FindingsDir)) { return $ids }
+    foreach ($f in (Get-ChildItem -LiteralPath $FindingsDir -Filter '*.md' -File)) {
+        $id = [System.IO.Path]::GetFileNameWithoutExtension($f.Name)
+        if ($id -match '^[FG]-\d+$') { $ids[$id] = $f.FullName }
+    }
+    return $ids
+}
+
+function Get-Categories {
+    # knowledge/categories.md の表の1列目を返す
+    param([Parameter(Mandatory)][string]$Path)
+    $cats = @()
+    if (-not (Test-Path -LiteralPath $Path)) { return ,$cats }
+    foreach ($l in (Get-TextLines (Read-Utf8File $Path))) {
+        $m = [regex]::Match($l, '^\|\s*([^|]+?)\s*\|')
+        if (-not $m.Success) { continue }
+        $v = $m.Groups[1].Value
+        if ($v -eq 'カテゴリ' -or $v -match '^-+$') { continue }
+        $cats += $v
+    }
+    return ,$cats
+}
+
+# ---------------------------------------------------------------- Lint
+
+$script:LangExtensions = @{
+    cpp    = @('.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx')
+    csharp = @('.cs')
+}
+
+function Get-LintRules {
+    param([Parameter(Mandatory)][string]$RulesDir)
+    $rules = @()
+    if (-not (Test-Path -LiteralPath $RulesDir)) { return ,$rules }
+    foreach ($f in (Get-ChildItem -LiteralPath $RulesDir -Filter *.yaml -File | Sort-Object Name)) {
+        $meta = (Read-Frontmatter ("---`n" + (Read-Utf8File $f.FullName) + "`n---")).Meta
+        $rules += [pscustomobject]@{
+            Id       = $meta['id']
+            From     = $meta['from']
+            Severity = $(if ($meta['severity']) { $meta['severity'] } else { 'error' })
+            Lang     = $meta['lang']
+            Pattern  = $meta['pattern']
+            Message  = $meta['message']
+            Scope    = $(if ($meta['scope']) { $meta['scope'] } else { 'new-code-only' })
+            File     = $f.FullName
+        }
+    }
+    return ,$rules
+}
+
+function Test-RuleAppliesTo {
+    param($Rule, [string]$Path)
+    $ext = [System.IO.Path]::GetExtension($Path).ToLowerInvariant()
+    $exts = $script:LangExtensions[$Rule.Lang]
+    if (-not $exts) { return $false }
+    return ($exts -contains $ext)
+}
+
+function Invoke-LintRules {
+    # 1ファイルに独自ルールを適用し、違反の配列を返す
+    #   $AddedLines を渡すと、scope が new-code-only のルールはその行だけを見る
+    param(
+        [Parameter(Mandatory)]$Rules,
+        [Parameter(Mandatory)][string]$FullPath,
+        [Parameter(Mandatory)][string]$RepoPath,
+        [hashtable]$AddedLines = $null
+    )
+    $violations = @()
+    $applicable = @($Rules | Where-Object { Test-RuleAppliesTo $_ $RepoPath })
+    if ($applicable.Count -eq 0) { return ,$violations }
+    $lines = Get-TextLines (Read-Utf8File $FullPath)
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $lineNo = $i + 1
+        $line = $lines[$i]
+        $prev = $(if ($i -gt 0) { $lines[$i - 1] } else { '' })
+        # 理由のない抑制コメント
+        foreach ($sm in [regex]::Matches($line, 'lint-ignore\s+(L-\d+)(\s*:\s*(\S.*))?')) {
+            if (-not $sm.Groups[3].Success -or $sm.Groups[3].Value.Trim() -eq '') {
+                if ($null -eq $AddedLines -or $AddedLines.ContainsKey($lineNo)) {
+                    $violations += [pscustomobject]@{ Rule = 'SUPPRESS'; Severity = 'error'; Path = $RepoPath; Line = $lineNo
+                        Text = $line.Trim(); Message = "抑制コメントに理由がありません（例：lint-ignore $($sm.Groups[1].Value): 理由）" }
+                }
+            }
+        }
+        foreach ($r in $applicable) {
+            if ($r.Scope -eq 'new-code-only' -and $null -ne $AddedLines -and -not $AddedLines.ContainsKey($lineNo)) { continue }
+            if (-not [regex]::IsMatch($line, $r.Pattern)) { continue }
+            $sup = 'lint-ignore\s+' + [regex]::Escape($r.Id) + '\s*:\s*\S'
+            if ([regex]::IsMatch($line, $sup) -or [regex]::IsMatch($prev, $sup)) { continue }
+            $violations += [pscustomobject]@{ Rule = $r.Id; Severity = $r.Severity; Path = $RepoPath; Line = $lineNo
+                Text = $line.Trim(); Message = $r.Message }
+        }
+    }
+    return ,$violations
+}
+
+function Get-ViolationKey {
+    # ベースライン照合用のキー（行番号は使わない。行がずれても同じ違反とみなす）
+    param($Violation)
+    return ("{0}`t{1}`t{2}" -f $Violation.Rule, (Get-PathKey $Violation.Path), $Violation.Text)
+}
+
+function Get-AddedLines {
+    # git diff -U0 から追加された行番号を集める（キー：行番号）
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$RepoPath, [switch]$Staged, [string]$BaseRef, [switch]$WorkingTree)
+    $added = @{}
+    $gitArgs = @('-C', $Root, 'diff', '--no-color', '-U0')
+    if ($BaseRef -and $WorkingTree) { $gitArgs += $BaseRef }
+    elseif ($BaseRef) { $gitArgs += @($BaseRef, 'HEAD') }
+    elseif ($Staged) { $gitArgs += '--cached' } else { $gitArgs += 'HEAD' }
+    $gitArgs += @('--', $RepoPath)
+    $diff = & git @gitArgs 2>$null
+    foreach ($l in $diff) {
+        $m = [regex]::Match($l, '^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
+        if (-not $m.Success) { continue }
+        $start = [int]$m.Groups[1].Value
+        $count = $(if ($m.Groups[2].Success) { [int]$m.Groups[2].Value } else { 1 })
+        for ($k = 0; $k -lt $count; $k++) { $added[$start + $k] = $true }
+    }
+    return $added
+}
+
+function Get-ChangedTargets {
+    # 対象範囲ごとに、変更ファイルと追加行を返す（キー：リポジトリ相対パス、値：追加行の表。$null は全行が対象）
+    #   Changed : HEAD からの変更（未追跡を含む）
+    #   Staged  : ステージ済み
+    #   Range   : BaseRef から HEAD まで（commit 済みのみ）
+    #   Branch  : BaseRef から作業ツリーまで（commit 済み＋未 commit＋未追跡）
+    #   BeforeAfter : 01_変更前 と 02_変更後 の比較（案件全体の変更。完了確認で使う）
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Scope, [string]$BaseRef)
+    if ($Scope -eq 'BeforeAfter') { return (Get-BeforeAfterTargets -Root $Root) }
+    $result = [ordered]@{}
+    $listArgs = $null
+    switch ($Scope) {
+        'Staged'  { $listArgs = @('diff', '--cached', '--name-status', '--diff-filter=ACMR') }
+        'Changed' { $listArgs = @('diff', 'HEAD', '--name-status', '--diff-filter=ACMR') }
+        'Range'   { $listArgs = @('diff', '--name-status', '--diff-filter=ACMR', $BaseRef, 'HEAD') }
+        'Branch'  { $listArgs = @('diff', '--name-status', '--diff-filter=ACMR', $BaseRef) }
+    }
+    foreach ($l in (& git -C $Root @listArgs)) {
+        $parts = $l -split "`t"
+        $rp = $parts[$parts.Count - 1]
+        if ($parts[0] -eq 'A') { $result[$rp] = $null; continue }
+        switch ($Scope) {
+            'Staged'  { $result[$rp] = Get-AddedLines -Root $Root -RepoPath $rp -Staged }
+            'Changed' { $result[$rp] = Get-AddedLines -Root $Root -RepoPath $rp }
+            'Range'   { $result[$rp] = Get-AddedLines -Root $Root -RepoPath $rp -BaseRef $BaseRef }
+            'Branch'  { $result[$rp] = Get-AddedLines -Root $Root -RepoPath $rp -BaseRef $BaseRef -WorkingTree }
+        }
+    }
+    if ($Scope -eq 'Changed' -or $Scope -eq 'Branch') {
+        foreach ($rp in (& git -C $Root ls-files --others --exclude-standard)) { $result[$rp] = $null }
+    }
+    return $result
+}
+
+function Get-BeforeDir { return $script:BeforeDir }
+function Get-AfterDir { return $script:AfterDir }
+
+function Get-BeforeAfterTargets {
+    # 02_変更後 のファイルごとに、01_変更前 と比べて追加・変更された行を返す（キー：リポジトリ相対パス、値：行の表。$null は全行）
+    #   01_変更前 にないファイル（新しく作ったファイル）は全行が対象。同じ内容のファイルは含めない
+    param([Parameter(Mandatory)][string]$Root)
+    $result = [ordered]@{}
+    $after = Join-Path $Root $script:AfterDir
+    if (-not (Test-Path -LiteralPath $after)) { return $result }
+    $rootFull = [System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    foreach ($f in (Get-ChildItem -LiteralPath $after -Recurse -File)) {
+        if ($f.Name -eq '.gitkeep') { continue }
+        $rp = ($f.FullName.Substring($rootFull.Length + 1)) -replace '\\', '/'
+        $ba = Get-BeforeAfterLines -Root $Root -RepoPath $rp
+        if (-not $ba.HasBefore) { $result[$rp] = $null; continue }
+        if ($ba.Lines.Count -gt 0) { $result[$rp] = $ba.Lines }
+    }
+    return $result
+}
+
+function Get-BeforeAfterLines {
+    # 02_変更後 のファイルについて、01_変更前 と比べて変わった行を返す
+    #   HasBefore : 01_変更前 に同じファイルがあるか（なければ新しく作ったファイル）
+    #   Lines     : 変わった行の表（キー：行番号）
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$RepoPath)
+    $rp = $RepoPath -replace '\\', '/'
+    $prefix = $script:AfterDir + '/'
+    if (-not (Get-PathKey $rp).StartsWith((Get-PathKey $prefix))) { return [pscustomobject]@{ IsAfter = $false; HasBefore = $false; Lines = $null } }
+    $beforeRp = $script:BeforeDir + '/' + $rp.Substring($prefix.Length)
+    if (-not (Test-Path -LiteralPath (Join-Path $Root $beforeRp) -PathType Leaf)) { return [pscustomobject]@{ IsAfter = $true; HasBefore = $false; Lines = $null } }
+    $added = @{}
+    $diff = & git -C $Root diff --no-index --no-color -U0 -- $beforeRp $rp 2>$null
+    foreach ($l in $diff) {
+        $m = [regex]::Match($l, '^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
+        if (-not $m.Success) { continue }
+        $start = [int]$m.Groups[1].Value
+        $count = $(if ($m.Groups[2].Success) { [int]$m.Groups[2].Value } else { 1 })
+        for ($k = 0; $k -lt $count; $k++) { $added[$start + $k] = $true }
+    }
+    return [pscustomobject]@{ IsAfter = $true; HasBefore = $true; Lines = $added }
+}
+
+function Limit-ToBeforeAfter {
+    # 02_変更後 のファイルは、01_変更前 から変わった行だけを対象にする（コピーしただけの既存コードの違反を出さない）
+    #   戻り値：Skip（対象にしない）と Added（対象の行。$null は全行）
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$RepoPath, $Added)
+    $ba = Get-BeforeAfterLines -Root $Root -RepoPath $RepoPath
+    if (-not $ba.HasBefore) { return [pscustomobject]@{ Skip = $false; Added = $Added } }
+    if ($ba.Lines.Count -eq 0) { return [pscustomobject]@{ Skip = $true; Added = $null } }
+    if ($null -eq $Added) { return [pscustomobject]@{ Skip = $false; Added = $ba.Lines } }
+    $both = @{}
+    foreach ($k in $Added.Keys) { if ($ba.Lines.ContainsKey($k)) { $both[$k] = $true } }
+    if ($both.Count -eq 0) { return [pscustomobject]@{ Skip = $true; Added = $null } }
+    return [pscustomobject]@{ Skip = $false; Added = $both }
+}
+
+function Get-SystemRoots {
+    # 既存システムのソースの場所（.harness/config.json の systems。キー：システム名、値：フォルダ）
+    param([Parameter(Mandatory)][string]$Root)
+    $roots = [ordered]@{}
+    $config = Get-HarnessConfig $Root
+    if ($config.systems) {
+        foreach ($p in $config.systems.PSObject.Properties) { $roots[$p.Name] = [string]$p.Value }
+    }
+    return $roots
+}
+
+function Get-TargetFileList {
+    # 対象ファイルの一覧（tasks/<案件ID>-files.md の表）を読む
+    #   | ファイル | 種別 | 設計項目 | 理由 |  ファイルは「システム名/元の相対パス」、種別は 変更 / 追加
+    param([Parameter(Mandatory)][string]$Path)
+    $fm = Read-Frontmatter (Read-Utf8File $Path)
+    $rows = @()
+    $header = $null
+    $lines = Get-TextLines $fm.Body
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $l = $lines[$i].Trim()
+        if (-not $l.StartsWith('|')) { continue }
+        $cells = @($l.Trim('|').Split('|') | ForEach-Object { $_.Trim() })
+        if (-not $header) { if ($cells[0] -eq 'ファイル') { $header = $cells }; continue }
+        if ($cells[0] -match '^-+$') { continue }
+        $row = @{}
+        for ($c = 0; $c -lt $header.Count; $c++) { $row[$header[$c]] = $(if ($c -lt $cells.Count) { $cells[$c] } else { '' }) }
+        $rows += [pscustomobject]@{ File = ($row['ファイル'] -replace '\\', '/' -replace '`', ''); Kind = $row['種別']; DesignIds = $row['設計項目']; Reason = $row['理由']; Line = $i + $fm.BodyStartLine }
+    }
+    return [pscustomobject]@{ Meta = $fm.Meta; Rows = $rows; HasTable = ($null -ne $header) }
+}
+
+function Invoke-CommandLine {
+    # コマンド行を実行し、出力（標準出力＋標準エラー）の行と終了コードを返す。実行できなければ $null
+    #   先頭の語（"…" で囲んでもよい）を実行ファイル、残りを引数とする
+    param([Parameter(Mandatory)][string]$Command, [Parameter(Mandatory)][string]$WorkDir)
+    $m = [regex]::Match($Command, '^\s*("([^"]+)"|(\S+))\s*(.*)$')
+    $exe = $(if ($m.Groups[2].Success) { $m.Groups[2].Value } else { $m.Groups[3].Value })
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe
+    $psi.Arguments = $m.Groups[4].Value
+    $psi.WorkingDirectory = $WorkDir
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    try { $proc = [System.Diagnostics.Process]::Start($psi) } catch { return $null }
+    $errTask = $proc.StandardError.ReadToEndAsync()
+    $out = $proc.StandardOutput.ReadToEnd()
+    $proc.WaitForExit()
+    return [pscustomobject]@{ Lines = (Get-TextLines ($out + "`n" + $errTask.Result)); Code = $proc.ExitCode }
+}
+
+# ---------------------------------------------------------------- 設定と汎用ナレッジ
+
+function Get-HarnessConfig {
+    # PCごとの設定（.harness/config.json）。なければ空のオブジェクト
+    param([Parameter(Mandatory)][string]$Root)
+    $file = Join-Path $Root '.harness/config.json'
+    if (-not (Test-Path -LiteralPath $file)) { return [pscustomobject]@{} }
+    try { return ((Read-Utf8File $file) | ConvertFrom-Json) } catch { return [pscustomobject]@{} }
+}
+
+function Get-SharedKnowledgeDir {
+    # 汎用ナレッジのフォルダ（設定がない、またはフォルダがなければ $null）
+    param([Parameter(Mandatory)][string]$Root)
+    $cfg = Get-HarnessConfig $Root
+    $p = $cfg.sharedKnowledge
+    if (-not $p) { return $null }
+    if (-not [System.IO.Path]::IsPathRooted($p)) { $p = [System.IO.Path]::Combine($Root, $p) }
+    $p = [System.IO.Path]::GetFullPath($p)
+    if (-not (Test-Path -LiteralPath $p -PathType Container)) { return $null }
+    return $p.TrimEnd('\', '/')
+}
+
+function Get-KnowledgeRoots {
+    # ナレッジの置き場所の一覧。案件（project、指摘IDは F-）と汎用（shared、指摘IDは G-）
+    param([Parameter(Mandatory)][string]$Root)
+    $roots = @([pscustomobject]@{ Scope = 'project'; Dir = (Join-Path $Root 'knowledge'); LintDir = (Join-Path $Root 'lint'); Prefix = 'F' })
+    $shared = Get-SharedKnowledgeDir $Root
+    if ($shared) { $roots += [pscustomobject]@{ Scope = 'shared'; Dir = $shared; LintDir = (Join-Path $shared 'lint'); Prefix = 'G' } }
+    return ,$roots
+}
+
+function Get-AllFindingIds {
+    # 案件と汎用の両方の指摘ID（キー：ID、値：ファイルのフルパス）
+    param([Parameter(Mandatory)][string]$Root)
+    $ids = @{}
+    foreach ($r in (Get-KnowledgeRoots $Root)) {
+        $found = Get-FindingIds (Join-Path $r.Dir 'findings')
+        foreach ($k in $found.Keys) { $ids[$k] = $found[$k] }
+    }
+    return $ids
+}
+
+function Test-IsUnderPath {
+    param([string]$Path, [string]$Dir)
+    if (-not $Path -or -not $Dir) { return $false }
+    try { $full = [System.IO.Path]::GetFullPath($Path) } catch { return $false }
+    $a = ($full -replace '\\', '/').TrimEnd('/')
+    $b = ($Dir -replace '\\', '/').TrimEnd('/')
+    return ($a.Equals($b, [System.StringComparison]::OrdinalIgnoreCase) -or $a.StartsWith($b + '/', [System.StringComparison]::OrdinalIgnoreCase))
+}
+
+# ---------------------------------------------------------------- タスクの状態
+
+$script:TaskStatuses = @('未着手', '実装中', '保留', '完了')
+
+function Get-TaskStatuses { return ,$script:TaskStatuses }
+
+function Set-TaskStatusText {
+    # tasks.md の本文で、指定タスクの「状態」を書き換えた文字列を返す（欄がなければ見出しの直後に追加する）
+    param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][string]$TaskId, [Parameter(Mandatory)][string]$Status)
+    $nl = $(if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" })
+    $lines = Get-TextLines $Text
+    $start = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match ('^##\s+' + [regex]::Escape($TaskId) + '(\s|$)')) { $start = $i; break }
+    }
+    if ($start -lt 0) { throw "タスク $TaskId が見つかりません" }
+    $end = $lines.Count
+    for ($j = $start + 1; $j -lt $lines.Count; $j++) {
+        if ($lines[$j] -match '^#{1,2}\s' -or $lines[$j].Trim() -eq '---') { $end = $j; break }
+    }
+    $done = $false
+    for ($j = $start + 1; $j -lt $end; $j++) {
+        if ($lines[$j] -match '^\s*-\s*状態\s*[:：]') { $lines[$j] = "- 状態: $Status"; $done = $true; break }
+    }
+    $list = New-Object System.Collections.ArrayList
+    foreach ($l in $lines) { [void]$list.Add($l) }
+    if (-not $done) { $list.Insert($start + 1, "- 状態: $Status") }
+    return (@($list) -join $nl)
+}
+
+function Get-CurrentBranch {
+    param([Parameter(Mandatory)][string]$Root)
+    return ((& git -C $Root rev-parse --abbrev-ref HEAD 2>$null) | Select-Object -First 1)
+}
+
+function Get-TaskWorktreePath {
+    # タスクのブランチ task/<タスクID> の worktree のパス（なければ $null）
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$TaskId)
+    $cur = $null
+    foreach ($l in (& git -C $Root worktree list --porcelain)) {
+        if ($l -match '^worktree (.+)$') { $cur = $Matches[1] }
+        elseif ($l -eq "branch refs/heads/task/$TaskId") { return $cur }
+    }
+    return $null
+}
+
+function Add-TaskMetricsRow {
+    # タスクの worktree の .harness/metrics.json を読み、tasks/metrics/<案件ID>.csv に1行追加する
+    # 追加した CSV のリポジトリ相対パスを返す（記録がなければ $null）
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$ProjectId, [Parameter(Mandatory)][string]$TaskId, [Parameter(Mandatory)][string]$Status)
+    $wt = Get-TaskWorktreePath -Root $Root -TaskId $TaskId
+    if (-not $wt) { return $null }
+    $mf = Join-Path $wt '.harness/metrics.json'
+    if (-not (Test-Path -LiteralPath $mf)) { return $null }
+    $m = (Read-Utf8File $mf) | ConvertFrom-Json
+    $rel = "tasks/metrics/$ProjectId.csv"
+    $csv = Join-Path $Root $rel
+    $text = $(if (Test-Path -LiteralPath $csv) { (Read-Utf8File $csv).TrimEnd() } else { 'task,status,attempts,first_pass_attempt,passed,recorded_at' })
+    $first = $(if ($m.passedAt) { [string]$m.passedAt } else { '' })
+    $row = '{0},{1},{2},{3},{4},{5}' -f $TaskId, $Status, $m.attempts, $first, $(if ($m.passedAt) { 'true' } else { 'false' }), (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
+    Write-Utf8File $csv ($text + "`n" + $row + "`n")
+    return $rel
+}
+
+function Get-ReleaseBranch {
+    # 案件の統合ブランチ名（release/<案件ID>）
+    param([Parameter(Mandatory)][string]$ProjectId)
+    return "release/$ProjectId"
+}
+
+# ---------------------------------------------------------------- フック
+
+# ファイルを編集するツール名（Copilot CLI / Copilotハーネス）
+$script:FileEditTools = @('create', 'edit', 'str_replace_editor', 'apply_patch', 'write', 'Write', 'Edit', 'MultiEdit')
+$script:ShellTools = @('bash', 'powershell', 'Bash', 'PowerShell', 'shell')
+
+function Read-HookPayload {
+    # 標準入力の JSON を読み、ツール名・引数・作業ディレクトリをそろえて返す
+    #   camelCase（preToolUse）と snake_case（PreToolUse）の両方に対応する
+    param([AllowEmptyString()][string]$Raw)
+    $p = $null
+    try { $p = $Raw | ConvertFrom-Json } catch { }
+    if ($null -eq $p) { return $null }
+    $name = $p.toolName; if (-not $name) { $name = $p.tool_name }
+    $toolArgs = $p.toolArgs; if ($null -eq $toolArgs) { $toolArgs = $p.tool_input }
+    if ($toolArgs -is [string]) {
+        try { $toolArgs = $toolArgs | ConvertFrom-Json } catch { }
+    }
+    $cwd = $p.cwd; if (-not $cwd) { $cwd = (Get-Location).ProviderPath }
+    return [pscustomobject]@{ ToolName = [string]$name; ToolArgs = $toolArgs; Cwd = [string]$cwd; Raw = $p }
+}
+
+function Test-IsFileEditTool { param([string]$Name) return ($script:FileEditTools -contains $Name) }
+function Test-IsShellTool { param([string]$Name) return ($script:ShellTools -contains $Name) }
+
+function Get-PatchPaths {
+    # パッチ形式の文字列から対象ファイルのパスを取り出す
+    param([AllowEmptyString()][string]$Text)
+    $paths = @()
+    foreach ($m in [regex]::Matches($Text, '(?m)^\*\*\* (?:Add|Update|Delete) File:\s*(.+?)\s*$')) { $paths += $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($Text, '(?m)^\*\*\* Move to:\s*(.+?)\s*$')) { $paths += $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($Text, '(?m)^(?:\+\+\+|---) (?:[ab]/)?(\S.*?)\s*$')) {
+        if ($m.Groups[1].Value -ne '/dev/null') { $paths += $m.Groups[1].Value }
+    }
+    return ,$paths
+}
+
+function Get-ToolArgPaths {
+    # ツール引数から、編集対象のファイルパスを集める（引数の形が分からなくても拾えるように再帰的に探す）
+    param($ToolArgs)
+    $paths = New-Object System.Collections.ArrayList
+    $walk = $null
+    $walk = {
+        param($node, $key)
+        if ($null -eq $node) { return }
+        if ($node -is [string]) {
+            if ($key -match '^(path|paths|file|files|file_?path|filepath|filename|target_?file|new_?path|old_?path)$') { [void]$paths.Add($node) }
+            elseif ($node -match '\*\*\* Begin Patch' -or $node -match '(?m)^\+\+\+ ') { foreach ($x in (Get-PatchPaths $node)) { [void]$paths.Add($x) } }
+            return
+        }
+        if ($node -is [System.Collections.IEnumerable] -and -not ($node -is [System.Collections.IDictionary])) {
+            foreach ($item in $node) { & $walk $item $key }
+            return
+        }
+        if ($node -is [System.Management.Automation.PSCustomObject]) {
+            foreach ($prop in $node.PSObject.Properties) { & $walk $prop.Value $prop.Name }
+        }
+    }
+    & $walk $ToolArgs ''
+    return ,@($paths | Select-Object -Unique)
+}
+
+function Get-ToolCommand {
+    # シェル系ツールのコマンド文字列を返す
+    param($ToolArgs)
+    if ($ToolArgs -is [string]) { return $ToolArgs }
+    if ($null -eq $ToolArgs) { return '' }
+    foreach ($k in @('command', 'cmd', 'script', 'input')) {
+        $v = $ToolArgs.$k
+        if ($v) { return [string]$v }
+    }
+    return ''
+}
+
+Export-ModuleMember -Function *

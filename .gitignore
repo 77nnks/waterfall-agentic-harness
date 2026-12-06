@@ -1,0 +1,18 @@
+# OS
+.DS_Store
+
+# ハーネスのPCごとの設定（タスクのworktree情報、NGワード）
+.harness/
+
+# ビルド成果物
+build/
+out/
+bin/
+obj/
+*.o
+*.obj
+*.pdb
+
+# エディタ
+.vs/
+*.user

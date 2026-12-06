@@ -1,0 +1,119 @@
+﻿<#
+.SYNOPSIS
+  案件を始める：1案件＝1リポジトリで、案件のリポジトリと、統合ブランチ・ひな形を作る。
+
+.DESCRIPTION
+  -Dir を付けて、ハーネスのリポジトリで実行する（ふつうはこちら）：
+    1. <Dir>/<案件ID> に新しいリポジトリを作る（main ブランチ）
+    2. ハーネスを入れる（tools/install-harness.ps1）
+    3. ハーネスのリポジトリの .harness/config.json（既存システムの場所、汎用ナレッジ、エージェントの呼び出しなど）と
+       .harness/ng-words.txt をコピーし、Git のフックを有効にする（tools/install-hooks.ps1）
+    4. 導入を commit し、新しいリポジトリで下の手順を行う
+  -Dir を付けずに、案件のリポジトリで実行すると、そのリポジトリで下の手順だけを行う。
+
+  今のブランチ（ふつうは main）から統合ブランチ release/<案件ID> を作って切り替え、
+  テンプレートから次のファイルを作って commit する。
+    docs/design/<案件ID>.html      設計書（status: 作成中）
+    tasks/<案件ID>.md              タスク定義
+    tasks/<案件ID>-it.md           結合テスト項目（status: 作成中）
+    tasks/<案件ID>-files.md        対象ファイルの一覧（planner が影響調査で書く）
+    01_変更前/、02_変更後/          既存システムからコピーしたファイルの置き場所（copy-sources.ps1 がコピーする）
+    knowledge/projects/<案件ID>.md 案件MD（指摘の記録）
+
+.EXAMPLE
+  # ハーネスのリポジトリで実行し、C:\dev\projects\P-2026-07 に案件のリポジトリを作る
+  pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects
+#>
+param(
+    [Parameter(Mandatory)][string]$Id,
+    [Parameter(Mandatory)][string]$Name,
+    [string]$Root,
+    [string]$Dir,
+    [switch]$NoCommit
+)
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'lib/Harness.psm1') -Force
+if (-not $Root) { $Root = Get-RepoRoot }
+
+if ($Id -notmatch '^P-[A-Za-z0-9][A-Za-z0-9-]*$') { Write-Output 'エラー: 案件IDは P- で始まる英数字とハイフンにしてください（例：P-2026-07）。'; exit 1 }
+
+# ---------------------------------------------------------------- 案件のリポジトリを作る（-Dir）
+if ($Dir) {
+    $harnessRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+    $repoPath = [System.IO.Path]::GetFullPath((Join-Path $Dir $Id))
+    if ((Test-Path -LiteralPath $repoPath) -and @(Get-ChildItem -LiteralPath $repoPath -Force).Count -gt 0) { Write-Output "エラー: $repoPath は既にあり、空ではありません。"; exit 1 }
+    if (Test-IsUnderPath $repoPath $harnessRoot) { Write-Output 'エラー: ハーネスのリポジトリの外に作ってください。'; exit 1 }
+    New-Item -ItemType Directory -Path $repoPath -Force | Out-Null
+    & git -C $repoPath init -q 2>&1 | Out-Null
+    & git -C $repoPath symbolic-ref HEAD refs/heads/main 2>&1 | Out-Null
+    Write-Output "リポジトリを作りました：$repoPath"
+    & (Join-Path $PSScriptRoot 'install-harness.ps1') -Target $repoPath | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Output 'エラー: ハーネスを入れられませんでした。'; exit 1 }
+    foreach ($f in @('config.json', 'ng-words.txt')) {
+        $src = Join-Path $harnessRoot ".harness/$f"
+        if (Test-Path -LiteralPath $src) {
+            New-Item -ItemType Directory -Path (Join-Path $repoPath '.harness') -Force | Out-Null
+            Copy-Item -LiteralPath $src -Destination (Join-Path $repoPath ".harness/$f") -Force
+            Write-Output "設定をコピーしました：.harness/$f"
+        }
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $harnessRoot '.harness/config.json'))) {
+        Write-Output '注意: ハーネスのリポジトリに .harness/config.json がありません。案件のリポジトリで add-system.ps1 と init-shared-knowledge.ps1 を実行してください。'
+    }
+    Push-Location -LiteralPath $repoPath
+    try { & (Join-Path $repoPath 'tools/install-hooks.ps1') | Out-Null } finally { Pop-Location }
+    & git -C $repoPath add -A 2>&1 | Out-Null
+    & git -C $repoPath commit -q -m '[HARNESS] ハーネスを導入する' 2>&1 | ForEach-Object { Write-Output "  $_" }
+    if ($LASTEXITCODE -ne 0) { Write-Output 'エラー: 導入の commit に失敗しました。'; exit 1 }
+    & (Join-Path $repoPath 'tools/new-project.ps1') -Id $Id -Name $Name -Root $repoPath
+    $code = $LASTEXITCODE
+    Write-Output ''
+    Write-Output "案件のリポジトリ：$repoPath（以降の作業は、このフォルダを VS Code で開いて行う）"
+    exit $code
+}
+$release = Get-ReleaseBranch $Id
+& git -C $Root show-ref --verify --quiet "refs/heads/$release"
+if ($LASTEXITCODE -eq 0) { Write-Output "エラー: ブランチ $release は既にあります。"; exit 1 }
+$dirty = @(& git -C $Root status --porcelain --untracked-files=no)
+if ($dirty.Count -gt 0) { Write-Output 'エラー: commit していない変更があります。先に commit するか元に戻してください。'; exit 1 }
+
+$files = [ordered]@{
+    "docs/design/$Id.html"        = 'templates/design-doc.html'
+    "tasks/$Id.md"                = 'templates/tasks.md'
+    "tasks/$Id-it.md"             = 'templates/integration-test.md'
+    "tasks/$Id-files.md"          = 'templates/target-files.md'
+    "knowledge/projects/$Id.md"   = 'templates/project-findings.md'
+}
+foreach ($k in $files.Keys) {
+    if (Test-Path -LiteralPath (Join-Path $Root $k)) { Write-Output "エラー: $k は既にあります。"; exit 1 }
+}
+
+& git -C $Root switch -q -c $release
+if ($LASTEXITCODE -ne 0) { Write-Output "エラー: ブランチ $release を作れませんでした。"; exit 1 }
+
+$designRel = "docs/design/$Id.html"
+foreach ($k in $files.Keys) {
+    $text = Read-Utf8File (Join-Path $Root $files[$k])
+    $text = $text -replace 'P-XXXX-XX', $Id -replace '<案件名>', $Name -replace 'docs/design/<設計書>\.html', $designRel
+    Write-Utf8File (Join-Path $Root $k) $text
+    Write-Output "作成: $k"
+}
+
+$keep = @()
+foreach ($d in @((Get-BeforeDir), (Get-AfterDir))) {
+    $k = "$d/.gitkeep"
+    if (-not (Test-Path -LiteralPath (Join-Path $Root $k))) { Write-Utf8File (Join-Path $Root $k) ''; $keep += $k }
+}
+if (-not $NoCommit) {
+    & git -C $Root add -- @($files.Keys) @($keep)
+    & git -C $Root commit -q -m "[DOCS] 案件 $Id（$Name）を開始する"
+    if ($LASTEXITCODE -ne 0) { Write-Output 'commit に失敗しました。'; exit 1 }
+}
+Write-Output ''
+Write-Output "統合ブランチ $release を作りました。次の手順："
+Write-Output "  0. 既存システムのソースの場所を登録する（PCごとに1回）：tools/add-system.ps1 -Name <システム名> -Path <フォルダ>"
+Write-Output "  1. $designRel に設計を書く（人）→ tools/check-design.ps1 でチェック → planner に点検を依頼"
+Write-Output '  2. 指摘に対応したら、設計書の status を「承認済み」にする（設計の承認）'
+Write-Output "  3. tools/run-project.ps1 -Path tasks/$Id.md で、影響調査から統合までを自動で進める"
+Write-Output "  4. tools/check-complete.ps1 -Path tasks/$Id.md -Report -Merge（完了確認）"
+exit 0

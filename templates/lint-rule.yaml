@@ -1,0 +1,9 @@
+# 独自Lintルールのテンプレート
+# 追加するときは lint/tests/<id>_bad.* と <id>_good.* の検出テストを必ず作る
+id: L-XXX
+from: F-XXXX            # 元になった指摘のID
+severity: error         # error / warning
+lang: cpp               # cpp / csharp
+pattern: '<正規表現>'
+message: <違反時に表示するメッセージ。何が問題で、どう直すか>
+scope: new-code-only    # new-code-only（差分のみ） / all
