@@ -7,7 +7,7 @@
   ハーネスのリポジトリで1回実行しておけば、new-project.ps1 -Dir で作る案件のリポジトリにもコピーされる。
 
 .EXAMPLE
-  pwsh -NoProfile -ExecutionPolicy Bypass -File tools/set-author.ps1 -Name 高木
+  pwsh -NoProfile -ExecutionPolicy Bypass -File tools/set-author.ps1 -Name <担当者名>
 #>
 param(
     [Parameter(Mandatory)][string]$Name,

@@ -79,7 +79,7 @@ cd C:\dev\waterfall-agentic-harness</pre></div>
   <h3>3〜7. PCごとの設定（ハーネスのリポジトリで実行）</h3>
   <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/init-shared-knowledge.ps1 -Path C:\dev\waterfall-knowledge
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools/add-system.ps1 -Name EC -Path C:\src\product\EC
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/set-author.ps1 -Name 高木
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools/set-author.ps1 -Name <担当者名>
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1</pre></div>
   <ol class="steps">
     <li>汎用ナレッジは、案件のリポジトリの外に置きます。将来、共有フォルダ（<code>\\server\...</code>）に移すときも同じコマンドで指定し直します</li>

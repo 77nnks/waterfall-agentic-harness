@@ -30,16 +30,16 @@ applyTo: "**/*.c,**/*.cpp,**/*.cc,**/*.cxx,**/*.h,**/*.hpp,**/*.hxx"
 今の書式（仮）の例：
 
 ```cpp
-// [ADD] 2026/12/06 P-2026-07 高木 START
+// [ADD] 2026/12/06 P-2026-07 担当者名 START
 if (result == WAIT_TIMEOUT) {
     return ERR_TIMEOUT;
 }
-// [ADD] 2026/12/06 P-2026-07 高木 END
+// [ADD] 2026/12/06 P-2026-07 担当者名 END
 
-// [MOD] 2026/12/06 P-2026-07 高木 START
+// [MOD] 2026/12/06 P-2026-07 担当者名 START
 // WaitForSingleObject(ready, INFINITE);
 DWORD result = WaitForSingleObject(ready, 5000);
-// [MOD] 2026/12/06 P-2026-07 高木 END
+// [MOD] 2026/12/06 P-2026-07 担当者名 END
 ```
 
 ## 言語の版

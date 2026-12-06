@@ -110,7 +110,7 @@ GitHub に届かない環境では、届くPCで ZIP をダウンロードして
    ```
 3. 修正コメントに入れる担当者の名前を書く。必要なら `.harness/ng-words.txt` に、commit に含めてはいけない語（客先名など）を書く
    ```sh
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/set-author.ps1 -Name 高木
+   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/set-author.ps1 -Name <担当者名>
    ```
    修正コメントの書式は `lint/change-marker.json` にある（今は仮の書式。現場の決まりに合わせて書き換える。対象は `.c`・`.cpp` だけ）
 4. cppcheck と Copilot CLI を入れて PATH を通す。cppcheck は必須（`lint/static-analysis.json` の `required: true`）で、入っていないとチェックが不合格になる。ビルドはハーネスでは行わない

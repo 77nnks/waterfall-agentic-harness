@@ -324,7 +324,7 @@ try {
     Write-Utf8File $cmPath $cmOn
     $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
     Assert ($r.Code -eq 1 -and $r.Out -match 'a\.cpp:4: \[修正コメント\]') '修正コメントの外の変更を見つける（.cpp）' $r.Out
-    $marked = "// 設定の読み込み`r`nint Load()`r`n{`r`n// [MOD] 2026/12/06 P-SAMPLE 高木 START`r`n//     return 0;`r`n    return 1;`r`n// [MOD] 2026/12/06 P-SAMPLE 高木 END`r`n}`r`n"
+    $marked = "// 設定の読み込み`r`nint Load()`r`n{`r`n// [MOD] 2026/12/06 P-SAMPLE テスト担当 START`r`n//     return 0;`r`n    return 1;`r`n// [MOD] 2026/12/06 P-SAMPLE テスト担当 END`r`n}`r`n"
     [System.IO.File]::WriteAllText($encAfter, $marked, $sjis)
     $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
     Assert ($r.Code -eq 0 -and $r.Out -match '有効') '修正コメントで囲めば合格（Shift_JIS のまま）' $r.Out
@@ -352,8 +352,8 @@ try {
     Remove-Item $hdrB, $hdrA
     Invoke-Git $work checkout -- 02_変更後/EC/src/enc/a.cpp
     Write-Utf8File $cmPath ($cmOn -replace '"enabled": true', '"enabled": false')
-    $r = Invoke-Script (Join-Path $tools 'set-author.ps1') @('-Name', '高木') -WorkDir $work
-    Assert ($r.Code -eq 0 -and (Get-HarnessConfig $work).author -eq '高木') '担当者の名前を設定できる' ($r.Out + $r.Err)
+    $r = Invoke-Script (Join-Path $tools 'set-author.ps1') @('-Name', 'テスト担当') -WorkDir $work
+    Assert ($r.Code -eq 0 -and (Get-HarnessConfig $work).author -eq 'テスト担当') '担当者の名前を設定できる' ($r.Out + $r.Err)
 
     # ------------------------------------------------------------ preToolUse フック
     Write-Output 'pre-tool-use'
