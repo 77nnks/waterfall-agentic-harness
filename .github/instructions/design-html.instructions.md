@@ -12,5 +12,8 @@ applyTo: "docs/design/**/*.html"
 - 設計項目ごとに `<section id="...">` を付ける。IDは基本設計が `BD-xxx`、詳細設計が `DD-xxx`
 - 1行に1要素を書く（Gitの差分を見やすくするため）
 - 詳細設計の各項目は、元になった基本設計の項目を `data-from="BD-xxx"` で示す
+- 見出しは「ID 名前」で始める（例：`<h2>DD-001 設定読み込みのタイムアウト</h2>`）
+- `<meta name="project">` に案件ID、`<meta name="status">` に「作成中」か「承認済み」を書く。承認済みにするのは人だけ
+- 書き方は `tools/check-design.ps1` でチェックできる
 
 テンプレートは `templates/design-doc.html` にあります。

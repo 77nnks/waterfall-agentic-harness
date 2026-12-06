@@ -1,11 +1,12 @@
 ﻿<#
 .SYNOPSIS
-  タスクの機械チェック（独自Lint、静的解析）をまとめて実行し、試行の回数を記録する。
+  タスクの機械チェック（独自Lint、静的解析、ソースの形式）をまとめて実行し、試行の回数を記録する。
 
 .DESCRIPTION
   implementer はタスクの worktree で、修正のたびにこのスクリプトを1回実行する。
     1. 独自Lint（tools/lint/run-lint.ps1 -Scope Branch）
     2. 静的解析（tools/lint/run-static-analysis.ps1 -Scope Branch。既定は cppcheck）
+    3. ソースの形式（tools/lint/check-source.ps1 -Scope Branch。文字コード・改行が変わっていないか、修正コメントで囲まれているか）
   ビルドはハーネスでは行わない（大規模なシステムではビルドに時間がかかるため、静的チェックだけで判定する）。
   対象はタスクの統合ブランチ（.harness/current-task.json の baseBranch）からの変更。
 
@@ -43,6 +44,13 @@ $code = $LASTEXITCODE
 $out | ForEach-Object { Write-Output $_ }
 $results['静的解析'] = $(if ($code -eq 0) { '合格' } else { '不合格' })
 
+# 3. ソースの形式
+$srcArgs = $(if ($base) { @{ Scope = 'Branch'; BaseRef = $base; Root = $Root } } else { @{ Scope = 'Changed'; Root = $Root } })
+$out = & (Join-Path $PSScriptRoot 'lint/check-source.ps1') @srcArgs
+$code = $LASTEXITCODE
+$out | ForEach-Object { Write-Output $_ }
+$results['ソースの形式'] = $(if ($code -eq 0) { '合格' } else { '不合格' })
+
 $ok = -not ($results.Values -contains '不合格')
 
 # 記録
@@ -52,7 +60,7 @@ if (Test-Path -LiteralPath $metricsFile) { try { $m = (Read-Utf8File $metricsFil
 if ($null -eq $m) { $m = [pscustomobject]@{ taskId = $(if ($task) { $task.taskId } else { '' }); attempts = 0; passedAt = $null; history = @() } }
 $m.attempts = [int]$m.attempts + 1
 if ($ok -and -not $m.passedAt) { $m.passedAt = $m.attempts }
-$entry = [pscustomobject]@{ n = $m.attempts; time = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss'); ok = $ok; lint = $results['独自Lint']; analysis = $results['静的解析'] }
+$entry = [pscustomobject]@{ n = $m.attempts; time = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss'); ok = $ok; lint = $results['独自Lint']; analysis = $results['静的解析']; source = $results['ソースの形式'] }
 $m.history = @($m.history) + $entry
 Write-Utf8File $metricsFile ($m | ConvertTo-Json -Depth 5)
 

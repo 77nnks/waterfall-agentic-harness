@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "note": "仮の書式。現場の決まりが分かったら start / end / kinds / keepOldLines を書き換える",
+  "extensions": [".c", ".cpp"],
+  "start": "// [{kind}] {date} {project} {author} START",
+  "end": "// [{kind}] {date} {project} {author} END",
+  "dateFormat": "yyyy/MM/dd",
+  "kinds": { "add": "ADD", "mod": "MOD", "del": "DEL" },
+  "keepOldLines": true
+}

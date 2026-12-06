@@ -94,6 +94,19 @@
 | F5 | コピー元・更新日時・SHA256 を `01_変更前/コピー記録.csv` に残す（記録だけ） | `tools/copy-sources.ps1` |
 | F6 | サンプルを変更前後のフォルダの形に直す | `samples/` |
 
+## 第2.11段階（済）：instructions の拡充と、文字コード・修正コメント
+
+| 内容 | 置き場所 |
+|---|---|
+| C/C++ の instructions：C++17 まで、文字コードと改行を保つ、修正コメント（`.c`・`.cpp` だけ）、TCHAR・64bit・インクルードガード | `.github/instructions/cpp.instructions.md` |
+| C# の instructions：.NET Framework 4.x・C# 7.3 までで使えない構文と API の表 | `.github/instructions/csharp.instructions.md` |
+| ハーネスのファイルの instructions（tasks、knowledge、lint、PowerShell） | `.github/instructions/` |
+| 文字コード・改行が 01_変更前 と変わっていないか、修正箇所が修正コメントで囲まれているかの確認（run-checks・完了確認） | `tools/lint/check-source.ps1`、`lint/change-marker.json`（仮の書式） |
+| 独自Lint が Shift_JIS のソースも読めるようにした | `tools/lib/Harness.psm1`（`Read-SourceText`） |
+| 修正コメントに入れる担当者の名前 | `tools/set-author.ps1` |
+
+修正コメントの書式は仮です。現場の決まりが分かったら `lint/change-marker.json` を書き換えます。
+
 ## 第3段階：運用と測定
 
 - 基準タスクを決め、`report-metrics.ps1` で合格率と再実行の回数を比べる運用を始める

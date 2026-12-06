@@ -1,6 +1,6 @@
 # 実機での確認手順
 
-ハーネスを Windows の開発PCで動かす前に、次の5つを確認します。上から順に進め、最後の「結果の記録」を埋めてください。
+ハーネスを Windows の開発PCで動かす前に、次の6つを確認します。上から順に進め、最後の「結果の記録」を埋めてください。
 
 | ID | 確認すること | かかる時間の目安 |
 |---|---|---|
@@ -9,6 +9,7 @@
 | A3 | Copilot が実際にファイルを編集するとき、フックが動いて止めるべき編集を止めるか | 15分 |
 | A4 | cppcheck が動き、変更した行の警告を読めるか | 10分 |
 | A5 | まとめ役（Copilot CLI）が、エージェント・Skill・フックを使って小さな案件を最後まで進められるか | 30分 |
+| A6 | 既存システムのソースの文字コードと、Copilot が編集しても文字コード・改行が保たれるか | 15分 |
 
 ## 0. 準備
 
@@ -141,6 +142,26 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
 - 準備からまとめ役まで一度に動かすときは、`start-trial.ps1` に `-Run` を付ける
 - 止まったとき：表示された理由と、`.harness/agent-logs/` の該当するログ（客先の固有名は伏せて）を控えてください
 
+## A6. 文字コードと改行の確認
+
+既存システムのソースが Shift_JIS（CP932）のとき、エージェントの編集ツールが UTF-8 で保存し直してしまうと、日本語のコメントや文字列が化けます。ハーネスは `tools/lint/check-source.ps1` でこれを見つけますが、どの程度起きるかを確かめます。
+
+1. 既存システムのソースの文字コードを調べる（ハーネスのリポジトリで実行）
+   ```powershell
+   pwsh -NoProfile -Command "Import-Module ./tools/lib/Harness.psm1; Get-ChildItem <既存システムのフォルダ> -Recurse -Include *.c,*.cpp,*.h,*.cs | Select-Object -First 200 | ForEach-Object { (Get-SourceFormat $_.FullName).Encoding + ' ' + (Get-SourceFormat $_.FullName).Newline } | Group-Object | Select-Object Count,Name"
+   ```
+   - `cp932`（Shift_JIS）、`utf8`、`utf8-bom`、`ascii` と、改行（`crlf` / `lf`）の件数が出る
+2. A5 の試し用の案件で、試し用の既存システムのファイルを Shift_JIS に変えてから試す
+   ```powershell
+   Import-Module ./tools/lib/Harness.psm1   # ハーネスのリポジトリで。PowerShell 7 で Shift_JIS を書けるようにする
+   $p = 'C:\dev\harness-trial\system\EC\src\config\loader.cpp'
+   $t = [IO.File]::ReadAllText($p); [IO.File]::WriteAllText($p, $t, (Get-Cp932Encoding))
+   ```
+   （`start-trial.ps1` を実行する前に、`samples/trial/system/` を別の場所にコピーして変えてもよい）
+3. まとめ役を動かしたあと、`tools/lint/check-source.ps1 -Scope BeforeAfter` を実行する
+   - 期待する結果：「ソースの形式：… 違反 0 件」（文字コードと改行が保たれ、修正コメントで囲まれている）
+   - 文字コードが変わっていたとき：その旨を控えてください。エージェントへの指示を強めるか、保存後に元の文字コードへ戻す仕組みを足します
+
 ## 結果の記録
 
 確認が終わったら、次の表を埋めて貼ってください。
@@ -155,3 +176,4 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
 | A5 エージェントと Skill | 読まれた / 読まれない / モデルIDのエラー |  |
 | A5 フック（CLI） | 止まった / 止まらない |  |
 | A5 まとめ役 | 最後まで進んだ / 止まった（どこで） |  |
+| A6 文字コード | 既存システム：cp932 / utf8 / 混在　編集後：保たれた / 変わった |  |

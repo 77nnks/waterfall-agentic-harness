@@ -18,6 +18,7 @@ context: fork
    ```sh
    pwsh -NoProfile -ExecutionPolicy Bypass -File tools/lint/run-lint.ps1 -Scope Branch -BaseRef release/<案件ID>
    pwsh -NoProfile -ExecutionPolicy Bypass -File tools/lint/run-static-analysis.ps1 -Scope Branch -BaseRef release/<案件ID>
+   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/lint/check-source.ps1 -Scope Branch -BaseRef release/<案件ID>
    ```
    （タスクの worktree で実行する。静的解析は変更した行の警告だけが出るので、変更が呼び出し側に与える影響は観点「範囲」「異常系」で確認する）
 6. 結果を `templates/review.md` の形式で `tasks/reviews/<タスクID>.md` に書く（統合ブランチ release/<案件ID> の作業ツリーに置く）
@@ -32,7 +33,7 @@ context: fork
 | 既存との整合 | 既存のスタイル、排他制御、エラー処理の方式に合っているか |
 | 異常系 | エラー時、タイムアウト時、境界値で正しく動くか |
 | 設計との差異 | 設計書（設計項目ID）の内容と実装が一致しているか |
-| コンパイルの整合 | ハーネスはビルドしないので、コンパイルが通るかをレビューで確かめる。使っている型・関数・定数が宣言されているか、必要な include（C#は using）があるか、呼び出しのシグネチャ（引数の数と型、戻り値）が宣言と合っているか、変更した関数の呼び出し元が変更後のシグネチャに合っているか。宣言や呼び出し元は、既存システムのソース全体（`.harness/config.json` の `systems`）で確かめる |
+| コンパイルの整合 | ハーネスはビルドしないので、コンパイルが通るかをレビューで確かめる。言語の版（C++17 まで、C# 7.3 まで）を超える構文や API を使っていないかも確かめる（`.github/instructions/cpp.instructions.md`、`csharp.instructions.md`）。使っている型・関数・定数が宣言されているか、必要な include（C#は using）があるか、呼び出しのシグネチャ（引数の数と型、戻り値）が宣言と合っているか、変更した関数の呼び出し元が変更後のシグネチャに合っているか。宣言や呼び出し元は、既存システムのソース全体（`.harness/config.json` の `systems`）で確かめる |
 
 判定は frontmatter の `判定:` に書きます。「合格」のものだけが `tools/integrate-tasks.ps1` で統合されます。
 

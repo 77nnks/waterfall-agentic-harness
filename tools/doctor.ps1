@@ -77,6 +77,19 @@ $agentCmd = $(if ($cfgAll.agent -and $cfgAll.agent.command) { [string]$cfgAll.ag
 if (Get-Command $agentCmd -ErrorAction SilentlyContinue) { Add-Result 'エージェントの呼び出し' 'OK' $agentCmd }
 else { Add-Result 'エージェントの呼び出し' '注意' "$agentCmd が見つかりません（tools/run-project.ps1 が使えません）" 'Copilot CLI を公式の手順で入れて、PATH を通してください' }
 
+# 修正コメント
+$cm = Join-Path $Root 'lint/change-marker.json'
+if (Test-Path -LiteralPath $cm) {
+    $cmc = (Read-Utf8File $cm) | ConvertFrom-Json
+    if ($cmc.enabled -eq $true) {
+        if ($cmc.note -match '仮') { Add-Result '修正コメントの書式' '注意' '仮の書式のままです' 'lint/change-marker.json の start / end / kinds / keepOldLines を現場の決まりに合わせてください' }
+        else { Add-Result '修正コメントの書式' 'OK' ([string]$cmc.start) }
+        $au = (Get-HarnessConfig $Root).author
+        if ($au) { Add-Result '担当者の名前' 'OK' $au }
+        else { Add-Result '担当者の名前' '注意' '修正コメントに入れる名前がありません' 'tools/set-author.ps1 -Name <名前> で書いてください' }
+    } else { Add-Result '修正コメントのチェック' 'OK' '無効（lint/change-marker.json の enabled が false）' }
+}
+
 # 静的解析
 $sa = Join-Path $Root 'lint/static-analysis.json'
 if (Test-Path -LiteralPath $sa) {

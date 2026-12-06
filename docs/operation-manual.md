@@ -63,6 +63,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 - Lint と cppcheck は、`02_変更後` のうち `01_変更前` から変わった行だけを見ます。コピーしただけの既存コードの違反は出ません
 - `02_変更後` には対象のファイルしかないので、cppcheck が include を見つけられないなどの警告は出ても問題ありません（変えた行の警告だけを判定に使います）
 - `02_変更後` を既存システムに戻す作業は、このハーネスの範囲外です
+- ファイルの文字コード（Shift_JIS など）と改行コードは、`01_変更前` と同じに保ちます。変わっていると `run-checks.ps1` と完了確認で不合格になります
+- `.c`・`.cpp` の修正箇所は、`lint/change-marker.json` の書式の修正コメントで囲みます（今は仮の書式。現場の決まりに合わせて `start`・`end`・`kinds`・`keepOldLines` を書き換えます。使わないときは `enabled` を false にします）
 
 ## 3. 工程ごとの手順
 
@@ -161,7 +163,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tas
 | 4 | 完了したタスクすべてに、判定「合格」のレビュー結果がある |
 | 5 | 結合テスト項目が作成済みで、チェックが通る |
 | 6 | すべての詳細設計に、完了したタスクと結合テスト項目が対応している |
-| 7 | `01_変更前` から変わった `02_変更後` の行に、独自Lintと cppcheck の違反がない |
+| 7 | `01_変更前` から変わった `02_変更後` の行に、独自Lintと cppcheck の違反がなく、文字コード・改行が変わっておらず、`.c`・`.cpp` の修正箇所が修正コメントで囲まれている |
 
 - `-Report`：結果と独自Lint・cppcheck の出力を `tasks/P-2026-07-complete.md` に残します
 - `-Merge`：完了なら結果を commit し、統合ブランチを main に merge します。main が先に進んでいて競合したときは、merge を取り消して止まります（「4. 困ったとき」を参照）
@@ -195,6 +197,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tas
 | 統合で競合した | タスクのブランチで統合ブランチを取り込み、競合を直してから再実行する |
 | 複数の案件が同じファイルを変更している | 先に完了確認した案件から main に merge する。後の案件は、統合ブランチに main を取り込み、競合を直してから完了確認をやり直す |
 | 完了確認の `-Merge` で競合した | 統合ブランチに main を取り込んで競合を直し、commit してから、もう一度完了確認をする |
+| 「文字コードが変わっています」「改行コードが変わっています」と言われる | エージェントがファイルを別の文字コード・改行で保存し直している。元の文字コード（Shift_JIS など）と改行で保存し直す。繰り返すなら、エディタやエージェントの保存の設定を確認する |
+| 「修正コメントの外で変更されています」と言われる | `.c`・`.cpp` の修正箇所を、`lint/change-marker.json` の書式で囲む。書式が現場と違うなら、`lint/change-marker.json` を直す |
 | cppcheck を実行できないと言われる | cppcheck を入れて PATH を通す（必須のツールなので、ないと不合格になる）。`tools/doctor.ps1` で確認できる |
 | 変更していない行の警告が気になる | このタスクの範囲外。必要なら別タスクにする。Lint と cppcheck は `01_変更前` から変わった行だけを見るので、既存の違反は判定に使われない |
 | フックが想定外の操作を止める・止めない | `.harness/config.json` に `"hookLog": true` を書いて記録し、ハーネスの保守担当に `.harness/hook-log.jsonl` を見せる |
@@ -219,6 +223,7 @@ PCごとに1回、ハーネスのリポジトリで次を行います。
 |---|---|
 | 汎用ナレッジを用意する | `tools/init-shared-knowledge.ps1 -Path <フォルダ>` |
 | 既存システムの場所を登録する | `tools/add-system.ps1 -Name <システム名> -Path <フォルダ>`（システムごと） |
+| 担当者の名前を書く（修正コメント用） | `tools/set-author.ps1 -Name <名前>` |
 | 環境を診断する | `tools/doctor.ps1` |
 
 cppcheck と Copilot CLI を入れて PATH を通しておきます。設定はハーネスのリポジトリの `.harness/config.json` に書かれ、`new-project.ps1 -Dir` で案件のリポジトリにコピーされます（案件の途中で設定を変えたときは、案件のリポジトリでも同じスクリプトを実行します）。

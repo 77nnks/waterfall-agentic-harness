@@ -33,6 +33,45 @@ function Write-Utf8File {
     [System.IO.File]::WriteAllText($full, $Text, $script:Utf8NoBom)
 }
 
+function Get-Cp932Encoding {
+    # Shift_JIS（CP932）。PowerShell 7（.NET）では、使う前にコードページを登録する
+    try { return [System.Text.Encoding]::GetEncoding(932) } catch { }
+    try { [System.Text.Encoding]::RegisterProvider([System.Text.CodePagesEncodingProvider]::Instance) } catch { }
+    return [System.Text.Encoding]::GetEncoding(932)
+}
+
+function Get-SourceFormat {
+    # ソースの文字コードと改行を調べる
+    #   Encoding : utf8-bom / utf8 / cp932（UTF-8 として読めないもの）/ ascii（ASCII だけ。どの文字コードとも見分けられない）
+    #   Newline  : crlf / lf（多いほう）/ none（改行なし）
+    param([Parameter(Mandatory)][string]$Path)
+    $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Path).ProviderPath)
+    $enc = 'ascii'
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $enc = 'utf8-bom' }
+    else {
+        $high = $false
+        foreach ($b in $bytes) { if ($b -ge 0x80) { $high = $true; break } }
+        if ($high) {
+            try { [void](New-Object System.Text.UTF8Encoding($false, $true)).GetString($bytes); $enc = 'utf8' } catch { $enc = 'cp932' }
+        }
+    }
+    $crlf = 0; $lf = 0
+    for ($i = 0; $i -lt $bytes.Length; $i++) {
+        if ($bytes[$i] -eq 0x0A) { if ($i -gt 0 -and $bytes[$i - 1] -eq 0x0D) { $crlf++ } else { $lf++ } }
+    }
+    $nl = $(if ($crlf + $lf -eq 0) { 'none' } elseif ($crlf -ge $lf) { 'crlf' } else { 'lf' })
+    return [pscustomobject]@{ Encoding = $enc; Newline = $nl; Crlf = $crlf; Lf = $lf }
+}
+
+function Read-SourceText {
+    # ソースを、その文字コードで読む（UTF-8 として読めなければ Shift_JIS として読む）
+    param([Parameter(Mandatory)][string]$Path)
+    $full = (Resolve-Path -LiteralPath $Path).ProviderPath
+    $f = Get-SourceFormat $full
+    if ($f.Encoding -eq 'cp932') { return [System.IO.File]::ReadAllText($full, (Get-Cp932Encoding)) }
+    return [System.IO.File]::ReadAllText($full, [System.Text.Encoding]::UTF8)
+}
+
 function Get-TextLines {
     param([AllowEmptyString()][string]$Text)
     return ($Text -replace "`r`n", "`n") -split "`n"
@@ -364,7 +403,7 @@ function Invoke-LintRules {
     $violations = @()
     $applicable = @($Rules | Where-Object { Test-RuleAppliesTo $_ $RepoPath })
     if ($applicable.Count -eq 0) { return ,$violations }
-    $lines = Get-TextLines (Read-Utf8File $FullPath)
+    $lines = Get-TextLines (Read-SourceText $FullPath)
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $lineNo = $i + 1
         $line = $lines[$i]

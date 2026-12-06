@@ -66,6 +66,10 @@ Copy-Item (Join-Path $repo 'knowledge/rejected.md') (Join-Path $work 'knowledge/
 foreach ($d in @('docs', 'tasks', '01_変更前', '02_変更後')) { Copy-Item -Recurse -Path (Join-Path $repo "samples/$d") -Destination (Join-Path $work $d) }
 foreach ($d in @('findings', 'projects', 'inbox')) { Copy-Item -Recurse -Path (Join-Path $repo "samples/knowledge/$d") -Destination (Join-Path $work "knowledge/$d") }
 Set-Content -LiteralPath (Join-Path $work 'lint/exclude.txt') -Value '# なし'
+# 修正コメントのチェックは、専用のテスト（source format）でだけ有効にする
+$cmPath = Join-Path $work 'lint/change-marker.json'
+$cmOn = Read-Utf8File $cmPath
+Write-Utf8File $cmPath ($cmOn -replace '"enabled": true', '"enabled": false')
 Write-Utf8File (Join-Path $work '.gitignore') ".harness/`n"
 Invoke-Git $work init -q -b main
 Invoke-Git $work config user.email test@example.com
@@ -289,6 +293,54 @@ try {
     Write-Utf8File (Join-Path $work 'lint/static-analysis.json') ($saCfg | ConvertTo-Json -Depth 5)
     Invoke-Git $work add lint/static-analysis.json
     Invoke-Git $work commit -q -m '[HARNESS] 静的解析を設定' --no-verify
+
+    # ------------------------------------------------------------ ソースの形式（文字コード・改行・修正コメント）
+    Write-Output 'source format'
+    $sjis = Get-Cp932Encoding
+    $encBefore = Join-Path $work '01_変更前/EC/src/enc/a.cpp'
+    $encAfter = Join-Path $work '02_変更後/EC/src/enc/a.cpp'
+    $encText = "// 設定の読み込み`r`nint Load()`r`n{`r`n    return 0;`r`n}`r`n"
+    foreach ($p in @($encBefore, $encAfter)) { New-Item -ItemType Directory -Path (Split-Path -Parent $p) -Force | Out-Null; [System.IO.File]::WriteAllText($p, $encText, $sjis) }
+    $fmt = Get-SourceFormat $encBefore
+    Assert ($fmt.Encoding -eq 'cp932' -and $fmt.Newline -eq 'crlf') 'Shift_JIS と CRLF を見分ける' ($fmt | Out-String)
+    Assert ((Read-SourceText $encBefore) -match '設定の読み込み') 'Shift_JIS のソースを文字化けせずに読む'
+    Invoke-Git $work add -A
+    Invoke-Git $work commit -q -m '[HARNESS] enc' --no-verify
+    $cs = Join-Path $tools 'lint/check-source.ps1'
+    [System.IO.File]::WriteAllText($encAfter, ($encText -replace '0;', '1;'), (New-Object System.Text.UTF8Encoding($false)))
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Code -eq 1 -and $r.Out -match '\[文字コード\].*cp932.*utf8') 'Shift_JIS のファイルを UTF-8 で保存し直したら見つける' $r.Out
+    [System.IO.File]::WriteAllText($encAfter, (($encText -replace '0;', '1;') -replace "`r`n", "`n"), $sjis)
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Code -eq 1 -and $r.Out -match '\[改行\].*crlf.*lf') 'CRLF を LF にしたら見つける' $r.Out
+    [System.IO.File]::WriteAllText($encAfter, ($encText -replace '0;', '1;'), $sjis)
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -match '無効') '文字コードと改行を保てば合格（修正コメントのチェックが無効のとき）' $r.Out
+    Write-Utf8File $cmPath $cmOn
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Code -eq 1 -and $r.Out -match 'a\.cpp:4: \[修正コメント\]') '修正コメントの外の変更を見つける（.cpp）' $r.Out
+    $marked = "// 設定の読み込み`r`nint Load()`r`n{`r`n// [MOD] 2026/12/06 P-SAMPLE 高木 START`r`n//     return 0;`r`n    return 1;`r`n// [MOD] 2026/12/06 P-SAMPLE 高木 END`r`n}`r`n"
+    [System.IO.File]::WriteAllText($encAfter, $marked, $sjis)
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -match '有効') '修正コメントで囲めば合格（Shift_JIS のまま）' $r.Out
+    [System.IO.File]::WriteAllText($encAfter, ($marked -replace 'P-SAMPLE', 'P-OTHER'), $sjis)
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Code -eq 1 -and $r.Out -match '案件IDが P-SAMPLE ではありません') '修正コメントの案件IDの違いを見つける' $r.Out
+    [System.IO.File]::WriteAllText($encAfter, ($marked -replace '(?m)^// \[MOD\][^\r\n]*END\r\n', ''), $sjis)
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Code -eq 1 -and $r.Out -match 'END がありません') 'START だけで END がないものを見つける' $r.Out
+    [System.IO.File]::WriteAllText($encAfter, ($marked -replace '    return 1;', '    WaitForSingleObject(h, INFINITE); // 待つ'), $sjis)
+    $r = Invoke-Script (Join-Path $tools 'lint/run-lint.ps1') @('-Scope', 'Changed') -WorkDir $work
+    Assert ($r.Code -eq 1 -and $r.Out -match 'a\.cpp:6: \[L-001\]') '独自Lint が Shift_JIS のソースを読める' $r.Out
+    $hdrB = Join-Path $work '01_変更前/EC/src/enc/a.h'; $hdrA = Join-Path $work '02_変更後/EC/src/enc/a.h'
+    Write-Utf8File $hdrB "int Load();`n"; Write-Utf8File $hdrA "int Load();`nint Save();`n"
+    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Out -notmatch 'a\.h:\d+: \[修正コメント\]') 'ヘッダー（.h）には修正コメントを求めない' $r.Out
+    Remove-Item $hdrB, $hdrA
+    Invoke-Git $work checkout -- 02_変更後/EC/src/enc/a.cpp
+    Write-Utf8File $cmPath ($cmOn -replace '"enabled": true', '"enabled": false')
+    $r = Invoke-Script (Join-Path $tools 'set-author.ps1') @('-Name', '高木') -WorkDir $work
+    Assert ($r.Code -eq 0 -and (Get-HarnessConfig $work).author -eq '高木') '担当者の名前を設定できる' ($r.Out + $r.Err)
 
     # ------------------------------------------------------------ preToolUse フック
     Write-Output 'pre-tool-use'

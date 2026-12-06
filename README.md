@@ -34,7 +34,7 @@
 ├── AGENTS.md                         # エージェント共通のルール
 ├── .github/
 │   ├── copilot-instructions.md       # ① 常時ルール（リポジトリ全体）
-│   ├── instructions/                 # ① パス別のルール（C/C++、C#、設計書HTML）
+│   ├── instructions/                 # ① パス別のルール（C/C++、C#、設計書HTML、tasks、knowledge、lint、PowerShell）
 │   ├── agents/                       # ② 役割エージェント
 │   │   ├── planner.agent.md          #    設計の点検・タスク分解（上位モデル）
 │   │   ├── implementer.agent.md      #    実装（実装モデル）
@@ -103,7 +103,11 @@ Copilot のフックは PowerShell 7 で動きます。Git のフックは Power
    ```sh
    pwsh -NoProfile -ExecutionPolicy Bypass -File tools/add-system.ps1 -Name EC -Path C:\src\product\EC
    ```
-3. 必要なら `.harness/ng-words.txt` に、commit に含めてはいけない語（客先名など）を書く
+3. 修正コメントに入れる担当者の名前を書く。必要なら `.harness/ng-words.txt` に、commit に含めてはいけない語（客先名など）を書く
+   ```sh
+   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/set-author.ps1 -Name 高木
+   ```
+   修正コメントの書式は `lint/change-marker.json` にある（今は仮の書式。現場の決まりに合わせて書き換える。対象は `.c`・`.cpp` だけ）
 4. cppcheck と Copilot CLI を入れて PATH を通す。cppcheck は必須（`lint/static-analysis.json` の `required: true`）で、入っていないとチェックが不合格になる。ビルドはハーネスでは行わない
 5. `.github/agents/*.agent.md` の `model` を、使う環境（VS Code の補完、Copilot CLI）に出るモデルIDに合わせる
 6. 環境を診断する。NG と注意の項目には直し方が表示される
@@ -151,6 +155,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-0
 - タスクの粒度は1関数〜1ファイルの修正
 - タスクは最初から並行実行する。修正するファイルが重なるタスクは自動で直列にする
 - ビルドはハーネスでは行わない。独自Lintと cppcheck は `01_変更前` から変わった行だけを見る
+- ソースの文字コード（Shift_JIS など）と改行コードは変えない。`.c`・`.cpp` の修正箇所は修正コメントで囲む（`tools/lint/check-source.ps1` で確認）
+- 言語の版は C++17 まで、C# 7.3（.NET Framework 4.x）まで
 - 承認した指摘と Lint ルールは、案件のリポジトリの外の汎用ナレッジ（`.harness/config.json` のパスで参照）に入れ、次の案件に引き継ぐ
 - エージェントの権限はcommitまで。mainへのmergeは人が完了確認で行う
 - 汎用ナレッジへの書き込みは、承認後の反映スクリプトだけが行う（フックで強制）

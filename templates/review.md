@@ -27,6 +27,7 @@ reviewer: reviewer
 ## 機械チェックの結果
 - 独自Lint（run-lint.ps1）：
 - 静的解析（run-static-analysis.ps1、変更行のみ）：
+- ソースの形式（check-source.ps1：文字コード・改行・修正コメント）：
 
 ## ナレッジ候補
 （再発しそうな問題があれば。なければ「なし」）

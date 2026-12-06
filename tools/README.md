@@ -19,7 +19,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 | `status.ps1` | 案件ごとの状況（設計・計画の承認、タスクの状態、統合待ち、差し戻し、結合テスト）と次にすることを表示する | 人、planner（harness-guide） |
 | `install-hooks.ps1` | Gitのフックを有効にし、`.harness/` を作る（PCごとに1回） | 人 |
 | `init-shared-knowledge.ps1` | 汎用ナレッジのリポジトリを用意し、`.harness/config.json` にパスを書く | 人 |
-| `run-checks.ps1` | 独自Lint・静的解析（cppcheck）をまとめて実行し、試行の回数を `.harness/metrics.json` に記録する | implementer |
+| `run-checks.ps1` | 独自Lint・静的解析（cppcheck）・ソースの形式をまとめて実行し、試行の回数を `.harness/metrics.json` に記録する | implementer |
 | `report-metrics.ps1` | `tasks/metrics/*.csv` から合格率と再実行回数、エージェントの呼び出し回数を集計する | 人 |
 | `check-design.ps1` | 設計書HTMLの書き方（meta、IDの形と重複、`data-from`、見出し）をチェックする | 人、planner |
 | `check-tasks.ps1` | タスク定義の必須項目と参照先、状態、全詳細設計への対応をチェックする。参照する設計書が承認済みでなければエラー。通れば実装を始められる | planner、フック |
@@ -32,6 +32,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 | `lint-findings.ps1` | 案件MDの書き方をチェックする | planner、フック |
 | `apply-knowledge.ps1` | 判定済みのナレッジ提案を汎用ナレッジに反映する（承認した指摘はすべて G-xxxx） | **人のみ** |
 | `lint/run-lint.ps1` | 独自Lintルールを実行する。`02_変更後` は `01_変更前` から変わった行だけを見る（`-Scope BeforeAfter` は案件全体） | implementer、フック |
+| `lint/check-source.ps1` | 02_変更後 のソースの文字コード・改行が 01_変更前 と変わっていないかと、修正箇所が修正コメント（`lint/change-marker.json`）で囲まれているかを確認する | implementer（run-checks 経由）、完了確認 |
+| `set-author.ps1` | 修正コメントに入れる担当者の名前を `.harness/config.json` に書く | 人 |
 | `lint/run-static-analysis.ps1` | 外部の静的解析を実行し、変更した行の警告だけを報告する（設定は `lint/static-analysis.json`） | implementer、reviewer、統合スクリプト |
 | `lint/test-rules.ps1` | 独自Lintルールの検出テストを実行する（案件と汎用の両方） | 人、planner |
 | `hooks/pre-tool-use.ps1` | Copilotのフック：触ってはいけないファイルの編集などを止める。`-Agent` 付きでエージェントごとの編集範囲を強制する | フック |

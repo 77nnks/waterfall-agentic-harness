@@ -42,7 +42,7 @@ $harnessItems = @(
 )
 # 案件で書き換えるファイル（なければコピー、あれば残す）
 $projectItems = @(
-    '.github/copilot-instructions.md', 'lint/static-analysis.json'
+    '.github/copilot-instructions.md', 'lint/static-analysis.json', 'lint/change-marker.json'
 )
 # マニュアル類（コピー先を変える）
 $docItems = @{
