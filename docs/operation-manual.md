@@ -12,6 +12,10 @@
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引数>
 ```
 
+流れと人の出番を図で見るときは、利用ガイド（`user-guide.html`。ブラウザで開く）を使ってください。
+
+![1案件の流れと人の出番](images/project-flow.svg)
+
 > [!TIP]
 > 迷ったら `tools/status.ps1` を実行するか、Copilot に「次は何をすればいい？」と聞いてください（`harness-guide` Skill が案内します）。
 

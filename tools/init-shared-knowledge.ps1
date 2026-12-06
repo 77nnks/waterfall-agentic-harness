@@ -6,7 +6,7 @@
   汎用ナレッジは、案件をまたいで使う指摘（G-xxxx）と Lint ルールを置くリポジトリ。
   submodule は使わず、PCごとの設定ファイルに書いたパスで参照する。
     - -Path のフォルダがなければ作り、Git リポジトリとして初期化する
-    - 既にナレッジのリポジトリがあれば、そのまま使う（中身は変更しない）
+    - 既にナレッジのリポジトリがあれば、そのまま使う（足りないフォルダ team/、impact/ などがあれば足して commit する）
     - .harness/config.json の sharedKnowledge にパスを書く
 
   今はローカルのフォルダに置き、将来は共有フォルダ（\\server\... など）に置いたものを
@@ -58,6 +58,20 @@ if (-not $isRepo) {
     Write-Output "汎用ナレッジのリポジトリを作りました：$full"
 } else {
     Write-Output "既存の汎用ナレッジを使います：$full"
+    # 古い版で作った汎用ナレッジに、新しい版のフォルダを足す
+    $added = @()
+    foreach ($d in @('findings', 'lint/rules', 'lint/tests', 'team', 'impact')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $full $d))) {
+            New-Item -ItemType Directory -Path (Join-Path $full $d) -Force | Out-Null
+            Write-Utf8File (Join-Path $full "$d/.gitkeep") ''
+            $added += "$d/.gitkeep"
+        }
+    }
+    if ($added.Count -gt 0) {
+        & git -C $full add -- @($added) 2>&1 | Out-Null
+        & git -C $full commit -q -m '[KNOWLEDGE] 新しい版のフォルダを足す' 2>&1 | Out-Null
+        Write-Output ("足りないフォルダを足しました：{0}" -f (($added | ForEach-Object { $_ -replace '/\.gitkeep$', '' }) -join '、'))
+    }
 }
 
 # .harness/config.json に書く

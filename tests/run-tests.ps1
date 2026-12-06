@@ -196,6 +196,11 @@ try {
     $r = Invoke-Script (Join-Path $tools 'init-shared-knowledge.ps1') @('-Path', $shared) -WorkDir $work
     Assert ($r.Code -eq 0 -and (Test-Path (Join-Path $shared '.git')) -and (Test-Path (Join-Path $shared 'findings')) -and (Test-Path (Join-Path $shared 'rejected.md'))) '汎用ナレッジのリポジトリを作れる' ($r.Out + $r.Err)
     Assert ((Read-Utf8File (Join-Path $work '.harness/config.json')) -match 'sharedKnowledge') '設定ファイルにパスが書かれる'
+    Remove-Item -Recurse -Force (Join-Path $shared 'team'), (Join-Path $shared 'impact')
+    Invoke-Git $shared add -A
+    Invoke-Git $shared commit -q -m '古い版の汎用ナレッジ'
+    $r = Invoke-Script (Join-Path $tools 'init-shared-knowledge.ps1') @('-Path', $shared) -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -match '足りないフォルダ' -and (Test-Path (Join-Path $shared 'team')) -and (Test-Path (Join-Path $shared 'impact'))) '古い版の汎用ナレッジには、足りないフォルダを足す' ($r.Out + $r.Err)
     $r = Invoke-Script (Join-Path $tools 'init-shared-knowledge.ps1') @('-Path', (Join-Path $work 'inside')) -WorkDir $work
     Assert ($r.Code -eq 1) '案件のリポジトリの中には作らない' $r.Out
     $r = Invoke-Script (Join-Path $tools 'apply-knowledge.ps1') @('-Path', 'knowledge/inbox/KP-0003.md', '-Date', '2026-12-06') -WorkDir $work
@@ -553,7 +558,7 @@ try {
     $installer = Join-Path $repo 'tools/install-harness.ps1'
     $r = Invoke-Script $installer @('-Target', $target) -WorkDir $repo
     Assert ($r.Code -eq 0) 'ハーネスを対象のリポジトリに入れられる' ($r.Out + $r.Err)
-    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'lint/static-analysis.json', 'templates/design-doc.html', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
+    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'lint/static-analysis.json', 'templates/design-doc.html', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'docs/harness/user-guide.html', 'docs/harness/images/project-flow.svg', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
     $missing = @($must | Where-Object { -not (Test-Path (Join-Path $target $_)) })
     Assert ($missing.Count -eq 0) '必要なファイルがコピーされる' ($missing -join ', ')
     Assert (-not (Test-Path (Join-Path $target 'samples')) -and -not (Test-Path (Join-Path $target 'tests'))) 'サンプルとテストはコピーしない'

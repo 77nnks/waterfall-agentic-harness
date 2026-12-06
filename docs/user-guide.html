@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ハーネス利用ガイド</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;800&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 現場の手順書。落ち着いて、迷わず引ける
+   IDEA: 測量図の凡例。人の出番（マゼンタ）と自動（水色）を全ページで同じ色で示す
+   PICTURE: 各章の先頭に、その章の流れ図（docs/images の SVG）
+   COLOUR and TYPE: 地 #fbfbf2、海 #bfe3ee、墨 #13242e、ルート マゼンタ #d6127e。Overpass＋Noto Sans JP
+   LAYOUT: 1段組み。章リンクの帯、図、コマンドの表 */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e6eef1);--sub:light-dark(#4a5d68,#a9bcc5);--sea:light-dark(#dff1f7,#15323f);--line:light-dark(#c9d6db,#2a4655);--hum:#d6127e;--humbg:light-dark(#fde8f2,#3a1528);--code:light-dark(#ffffff,#0a161c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans JP","Overpass",Meiryo,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1040px;margin:0 auto}
+h1,h2,h3{font-family:"Overpass","Noto Sans JP",sans-serif;line-height:1.2;text-wrap:balance;margin:0 0 .5em}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800}h3{font-size:18px;margin-top:1.6em}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-family:Consolas,"BIZ UDGothic",monospace;font-size:.92em}
+html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--sea);border-bottom:1px solid var(--line)}
+.top h1{font-size:clamp(32px,5vw,48px);font-weight:800;margin-bottom:.3em}
+.lead{font-size:17px;max-width:62ch;margin:0 0 1.2em}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:0;padding:0;list-style:none}
+.keys li{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.keys b{display:block;font-size:15px}.keys span{color:var(--sub);font-size:14px}
+.keys .h{border:2px solid var(--hum);background:var(--humbg)}
+nav.scroll{display:flex;gap:8px;margin-top:20px;padding-bottom:4px}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;font-size:14px;white-space:nowrap}
+nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--hum);outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0}}
+</style>
+<header class="band top"><div class="wrap">
+  <h1>ハーネス利用ガイド</h1>
+  <p class="lead">人がすることは、案件を始める、設計を承認する、まとめ役を1回実行する、完了確認で merge する、の4つです。途中で止まったときと、案件の後のナレッジの判定だけ、追加で手を入れます。</p>
+  <ul class="keys">
+    <li class="h"><b>ゲート1：設計の承認</b><span>設計書の status を「承認済み」にする</span></li>
+    <li class="h"><b>ゲート2：完了確認</b><span>独自Lint・cppcheck の結果を見て main に merge</span></li>
+    <li><b>その間は自動</b><span>影響調査から統合まで、まとめ役が進める</span></li>
+  </ul>
+  <nav class="scroll" aria-label="章">
+    <a href="#setup">新しい環境への導入</a><a href="#flow">1案件の流れ</a><a href="#stop">止まったとき</a><a href="#commands">コマンド早見表</a><a href="#asks">エージェントへの頼み方</a>
+  </nav>
+</div></header>
+
+<style>
+figure{margin:20px 0 8px;background:#fbfbf2;border:1px solid var(--line);border-radius:12px;padding:8px;overflow-x:auto}
+figure img{display:block;width:100%;height:auto;min-width:640px}
+figcaption{color:var(--sub);font-size:13px;margin:6px 4px 0}
+.cmd{position:relative;background:var(--code);border:1px solid var(--line);border-radius:8px;margin:10px 0 16px}
+.cmd pre{margin:0;padding:12px 88px 12px 14px;font-size:14px;line-height:1.55}
+.cmd button{position:absolute;top:8px;right:8px;min-height:32px;padding:4px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:13px "Noto Sans JP",sans-serif;cursor:pointer}
+.cmd button:focus-visible{outline:2px solid var(--hum)}
+ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
+.note{border-left:4px solid var(--hum);background:var(--humbg);padding:10px 14px;border-radius:0 8px 8px 0;margin:16px 0}
+</style>
+<section class="band" id="setup"><div class="wrap">
+  <h2>新しい環境への導入</h2>
+  <p>新しいPCでは、ハーネスのリポジトリを手元に置き、PCごとの設定を1回だけ行います。以前の環境があるときは、汎用ナレッジのフォルダと NGワードを持ち込みます。</p>
+  <figure><img src="images/setup.svg" alt="新しい環境への導入の手順図：前提のツール、ハーネスの取得、汎用ナレッジ、既存システムの登録、担当者名とNGワード、モデルID、診断、案件ごとの new-project"><figcaption>マゼンタの枠が人の作業、白い枠が以前の環境から持ち込むときの作業です。</figcaption></figure>
+
+  <h3>1. 前提のツール</h3>
+  <p>Git for Windows、VS Code（GitHub Copilot）、Copilot CLI、PowerShell 7（<code>pwsh</code>）、cppcheck。cppcheck と Copilot CLI は PATH を通します。cppcheck がないと完了確認が不合格になります。</p>
+
+  <h3>2. ハーネスを手元に置く</h3>
+  <p>GitHub に届く環境なら clone します。届かない環境では、届くPCで ZIP をダウンロードして持ち込み、展開してから <code>git init</code> と最初の commit をします。</p>
+  <div class="cmd"><pre>git clone https://github.com/77nnks/waterfall-agentic-harness.git C:\dev\waterfall-agentic-harness
+cd C:\dev\waterfall-agentic-harness</pre></div>
+
+  <h3>3〜7. PCごとの設定（ハーネスのリポジトリで実行）</h3>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/init-shared-knowledge.ps1 -Path C:\dev\waterfall-knowledge
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools/add-system.ps1 -Name EC -Path C:\src\product\EC
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools/set-author.ps1 -Name 高木
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1</pre></div>
+  <ol class="steps">
+    <li>汎用ナレッジは、案件のリポジトリの外に置きます。将来、共有フォルダ（<code>\\server\...</code>）に移すときも同じコマンドで指定し直します</li>
+    <li>既存システムは、システムごとに <code>add-system.ps1</code> を1回ずつ実行します</li>
+    <li>客先名など commit に含めてはいけない語は <code>.harness/ng-words.txt</code> に1行ずつ書きます</li>
+    <li><code>.github/agents/*.agent.md</code> の <code>model</code> を、VS Code と Copilot CLI に出るモデルIDに合わせます</li>
+    <li><code>doctor.ps1</code> が NG や注意を出したら、表示された直し方に従います</li>
+  </ol>
+
+  <h3>以前の環境から持ち込むもの</h3>
+  <ul>
+    <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、手順3でそのフォルダを指定します。古い版で作ったものでも、足りないフォルダ（<code>team/</code>、<code>impact/</code> など）は自動で足され、中身は変わりません</li>
+    <li><b>NGワード</b>：<code>.harness/ng-words.txt</code> は Git に入らないので、手でコピーします</li>
+    <li><b>進行中の案件のリポジトリ</b>：ハーネスを新しい版にします。案件で書き換えた設定（<code>lint/static-analysis.json</code> など）は残ります</li>
+  </ul>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/install-harness.ps1 -Target C:\dev\projects\P-2026-07 -Update</pre></div>
+  <p class="note"><code>.harness/config.json</code> は PC ごとの設定（パスが PC によって違う）なので、持ち込まずに手順3〜5で作り直します。</p>
+</div></section>
+
+<section class="band" id="flow" style="background:var(--sea)"><div class="wrap">
+  <h2>1案件の流れ</h2>
+  <p>人が止めて判断するのは2つのゲートだけです。まとめ役が動いている間は、保留が出たときだけ手を入れます。</p>
+  <figure><img src="images/project-flow.svg" alt="1案件の流れ：案件のリポジトリを作る、設計書を書く、ゲート1設計の承認、まとめ役を実行、自動で影響調査からコピー・タスク分解・実装・レビュー・統合、ゲート2完了確認、後でナレッジの判定"><figcaption>水色の点線の中は、まとめ役が自動で進めます。</figcaption></figure>
+
+  <h3>① 案件のリポジトリを作る（ハーネスのリポジトリで実行）</h3>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects</pre></div>
+  <p>できた <code>C:\dev\projects\P-2026-07</code> を VS Code で開きます。以降はこのフォルダで実行します。</p>
+
+  <h3>② 設計書を書き、承認する（ゲート1）</h3>
+  <p><code>docs/design/P-2026-07.html</code> を書き、Copilot Chat で planner に点検を頼みます。指摘に対応したら、設計書の <code>status</code> を「承認済み」にして commit します。</p>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-design.ps1 -Path docs/design/P-2026-07.html</pre></div>
+
+  <h3>③ まとめ役を実行する</h3>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-2026-07.md</pre></div>
+  <p>途中で止まっても、同じコマンドで続きから進みます。最後に、タスクの内訳と完了確認の結果、人がすることが表示されます。</p>
+
+  <h3>④ 完了確認（ゲート2）</h3>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tasks/P-2026-07.md -Report -Merge</pre></div>
+  <p>結果は <code>tasks/P-2026-07-complete.md</code> に残ります。完了なら main に merge し、影響調査の記録を汎用ナレッジに残します。</p>
+
+  <h3>⑤ 後でまとめて（作業は止めない）</h3>
+  <ol class="steps">
+    <li>案件MD <code>knowledge/projects/P-2026-07.md</code> に指摘を書き、planner に取り込みの提案を頼む</li>
+    <li><code>knowledge/inbox/KP-xxxx.md</code> の候補ごとに、判定（承認 / 修正承認 / 却下）とコメントを書く</li>
+    <li>反映する（承認した指摘は汎用ナレッジの G-xxxx になり、次の案件で使われる）</li>
+  </ol>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-knowledge.ps1 -Path knowledge/inbox/KP-0001.md -Commit</pre></div>
+  <p>案件がいくつか終わるたびに、planner にチームの地図（担当範囲と機能の索引）を下書きさせ、確かめてから反映します。範囲を狭める変更は見落としにつながるので、特に確かめます。</p>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-team-profile.ps1 -Path knowledge/inbox/team-scope-draft.json
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-team-profile.ps1 -Path knowledge/inbox/team-features-draft.md</pre></div>
+</div></section>
+
+<section class="band" id="stop"><div class="wrap">
+  <h2>止まったとき</h2>
+  <p>止まった理由は画面に表示されます。直したら、同じコマンドか <code>-Retry</code> で続きから進めます。</p>
+  <figure><img src="images/intervene.svg" alt="止まったときの対応：まとめ役の停止、タスクの保留、完了確認の未完了、mergeの競合、フックに止められた、のそれぞれについて、直すことと再開のコマンド"><figcaption>迷ったら <code>tools/status.ps1</code> が、次にすることを表示します。</figcaption></figure>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-2026-07.md -Retry T-003
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools/status.ps1</pre></div>
+</div></section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--sub);font-weight:700}
+td:first-child{white-space:nowrap}td code{font-size:13.5px}
+tr.g td:first-child{border-left:4px solid var(--hum)}
+@media(max-width:600px){table{font-size:13px}td:first-child{white-space:normal}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--sub);white-space:normal}.stack td:empty{display:none}}
+</style>
+<section class="band" id="commands" style="background:var(--sea)"><div class="wrap">
+  <h2>コマンド早見表</h2>
+  <p>どれも <code>pwsh -NoProfile -ExecutionPolicy Bypass -File</code> に続けて実行します。左の線がマゼンタの行は、ゲートで使うものです。</p>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>いつ</th><th>コマンド</th><th>すること</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  </div>
+</div></section>
+
+<section class="band" id="asks"><div class="wrap">
+  <h2>エージェントへの頼み方</h2>
+  <p>Copilot Chat でエージェントを選び、次のように頼みます。まとめ役を使うときは、影響調査から統合までは頼まなくても進みます。</p>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>相手</th><th>頼み方の例</th></tr></thead>
+    <tbody>
+      <tr><td>planner</td><td>docs/design/P-2026-07.html を点検して</td></tr>
+      <tr><td>planner</td><td>knowledge/projects/P-2026-07.md からナレッジの取り込みを提案して</td></tr>
+      <tr><td>planner</td><td>過去の影響調査の記録から、チームの地図の下書きを作って</td></tr>
+      <tr><td>だれでも</td><td>次は何をすればいい？</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>詳しい手順は <code>docs/operation-manual.md</code>（導入先では <code>docs/harness/operation-manual.md</code>）にあります。</p>
+</div></section>
+
+<script>
+{
+const rows = [
+  ['PCごとに1回', 'tools/init-shared-knowledge.ps1 -Path <フォルダ>', '汎用ナレッジの場所を決める（持ち込んだフォルダも可）'],
+  ['PCごとに1回', 'tools/add-system.ps1 -Name <システム名> -Path <フォルダ>', '既存システムのソースの場所を登録する'],
+  ['PCごとに1回', 'tools/set-author.ps1 -Name <名前>', '修正コメントに入れる担当者の名前'],
+  ['いつでも', 'tools/doctor.ps1', '環境を診断する'],
+  ['案件の開始', 'tools/new-project.ps1 -Id <案件ID> -Name <名前> -Dir <フォルダ>', '案件のリポジトリとひな形を作る'],
+  ['設計', 'tools/check-design.ps1 -Path docs/design/<案件ID>.html', '設計書の書き方をチェックする'],
+  ['設計の承認の後', 'tools/run-project.ps1 -Path tasks/<案件ID>.md', 'まとめ役：影響調査から統合まで', true],
+  ['保留が出たら', 'tools/run-project.ps1 -Path tasks/<案件ID>.md -Retry <タスクID>', '直したタスクをレビューから再開する'],
+  ['いつでも', 'tools/status.ps1', '案件の状況と次にすること'],
+  ['完了確認', 'tools/check-complete.ps1 -Path tasks/<案件ID>.md -Report -Merge', '完了の確認、結果を残して main に merge', true],
+  ['案件の後', 'tools/apply-knowledge.ps1 -Path knowledge/inbox/<KP-xxxx>.md -Commit', '判定したナレッジを汎用ナレッジに反映する'],
+  ['案件がいくつか終わったら', 'tools/apply-team-profile.ps1 -Path knowledge/inbox/<下書き>', 'チームの地図を反映する'],
+  ['振り返り', 'tools/report-metrics.ps1', '合格率、呼び出し回数、調べすぎ・後から追加'],
+  ['ハーネスの更新', 'tools/install-harness.ps1 -Target <案件のリポジトリ> -Update', '案件のリポジトリのハーネスを新しい版にする'],
+];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('rows').innerHTML = rows.map(r =>
+  `<tr${r[3] ? ' class="g"' : ''}><td>${esc(r[0])}</td><td><code>${esc(r[1])}</code></td><td>${esc(r[2])}</td></tr>`).join('');
+for (const c of document.querySelectorAll('.stack td:not([data-l])')) {
+  let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan;
+  c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
+}
+for (const box of document.querySelectorAll('.cmd')) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = 'コピー';
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(box.querySelector('pre').textContent); b.textContent = 'コピーした'; }
+    catch (e) { b.textContent = '選択してコピー'; }
+    setTimeout(() => { b.textContent = 'コピー'; }, 1600);
+  });
+  box.appendChild(b);
+}
+}
+</script>
+</body>
+</html>

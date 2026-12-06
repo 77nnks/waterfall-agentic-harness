@@ -49,6 +49,8 @@ $docItems = @{
     'docs/design-overview.md' = 'docs/harness/design-overview.md'
     'docs/verification.md'    = 'docs/harness/verification.md'
     'docs/operation-manual.md' = 'docs/harness/operation-manual.md'
+    'docs/user-guide.html'     = 'docs/harness/user-guide.html'
+    'docs/images'              = 'docs/harness/images'
 }
 $emptyDirs = @('knowledge/inbox', 'knowledge/projects', 'tasks', 'docs/design')
 

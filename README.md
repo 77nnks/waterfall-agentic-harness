@@ -69,29 +69,33 @@
 
 ## 全体フロー
 
-```mermaid
-flowchart TD
-  A["設計書を書く（人）"] --> B["設計の点検（planner）"]
-  B --> C{"設計の承認（人）"}
-  C --> M["まとめ役を実行（人）"]
-  M --> I["影響調査（planner）→ 01_変更前・02_変更後 にコピー"]
-  I --> D["タスク分解・結合テスト項目（planner）"]
-  D -->|"check-tasks が通れば自動で開始"| F["実装・全タスク同時（implementer）"]
-  F -->|"不合格（3回まで再実行）"| F
-  F --> G["レビュー（reviewer）。差し戻しは2回まで"]
-  G -->|"差し戻し"| F
-  G --> H["統合：独自Lint・cppcheck"]
-  H --> J{"完了確認：結果の確認と main への merge（人）"}
-  J -.->|"後でまとめて"| K["ナレッジの判定（人）"]
-```
+人がすることは、案件を始める、設計を承認する（ゲート1）、まとめ役を1回実行する、完了確認で merge する（ゲート2）の4つです。その間は、まとめ役が影響調査から統合までを自動で進めます。
+
+![1案件の流れと人の出番](docs/images/project-flow.svg)
+
+止まったとき・保留が出たときの対応：
+
+![止まったときの人の対応](docs/images/intervene.svg)
+
+図とコマンドを1ページにまとめた利用ガイドが [docs/user-guide.html](docs/user-guide.html) にあります。GitHub ではソースが表示されるので、手元に clone してブラウザで開いてください（導入先では `docs/harness/user-guide.html`）。
 
 ## 導入手順
+
+![新しい環境への導入](docs/images/setup.svg)
 
 前提：Windows、Git for Windows、VS Code（GitHub Copilot）、Copilot CLI、PowerShell 7（`pwsh`）、cppcheck。
 
 Copilot のフックは PowerShell 7 で動きます。Git のフックは PowerShell 7 を優先し、入っていなければ Windows 標準の PowerShell 5.1 で動きます。スクリプトはどちらでも動く書き方にしています。
 
 1案件＝1リポジトリです。このハーネスのリポジトリを手元に置き、PCごとの設定をここで1回だけ行います。案件のリポジトリは、案件ごとに `new-project.ps1 -Dir` で作り、設定はそのときにコピーされます。
+
+**ハーネスを手元に置く**
+
+```sh
+git clone https://github.com/77nnks/waterfall-agentic-harness.git C:\dev\waterfall-agentic-harness
+```
+
+GitHub に届かない環境では、届くPCで ZIP をダウンロードして持ち込み、展開してから `git init` と最初の commit をします。
 
 **PCごとに1回（ハーネスのリポジトリで実行）**
 
@@ -124,8 +128,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-0
 
 `C:\dev\projects\P-2026-07` に案件のリポジトリができます。ハーネスが入り、`.harness/config.json`（汎用ナレッジ、既存システム、エージェントの呼び出し）と `.harness/ng-words.txt` がコピーされ、Git のフックが有効になります。以降の作業は、このフォルダを VS Code で開いて行います。
 
-- 既にある案件のリポジトリのハーネスを新しい版にするときは、`tools/install-harness.ps1 -Target <案件のリポジトリ> -Update`（`lint/static-analysis.json` など案件で書き換えるファイルは残る）
-- 実機での確認項目は [docs/verification.md](docs/verification.md)（導入先では `docs/harness/verification.md`）にまとめています。ハーネス自体の動作確認は、このリポジトリで `tests/run-tests.ps1` を実行します
+**以前の環境から持ち込むとき**
+
+- 汎用ナレッジ：フォルダを `.git` ごとコピーし、`init-shared-knowledge.ps1 -Path <コピー先>` で指定する。古い版で作ったものでも、足りないフォルダ（`team/`、`impact/` など）は自動で足される（中身は変えない）
+- NGワード：`.harness/ng-words.txt` は Git に入らないので手でコピーする
+- `.harness/config.json` は PC ごとの設定なので持ち込まず、手順1〜3で作り直す
+- 進行中の案件のリポジトリ：`tools/install-harness.ps1 -Target <案件のリポジトリ> -Update` でハーネスを新しい版にする（`lint/static-analysis.json` など案件で書き換えるファイルは残る）
+
+実機での確認項目は [docs/verification.md](docs/verification.md)（導入先では `docs/harness/verification.md`）にまとめています。ハーネス自体の動作確認は、このリポジトリで `tests/run-tests.ps1` を実行します
 
 ## 1案件の流れ
 
