@@ -6,10 +6,14 @@
   人は設計書を承認したら、統合ブランチ release/<案件ID> でこのスクリプトを1回実行する。
   エージェントは Copilot CLI（非対話）で呼び出す。止まった所から再実行すれば、続きから進む。
 
-    1. 影響調査   : 対象ファイルの一覧（tasks/<案件ID>-files.md）が空なら planner に書かせる
+    0. 設計の変更 : tools/sync-design.ps1 -Mark で、承認後に変わった設計項目のタスクを「要確認」にする。
+                    承認し直された項目の要確認のタスクは、planner に見直させる（design-change の依頼）
+    1. 影響調査   : 承認済みの設計項目のうち、対象ファイルの一覧（tasks/<案件ID>-files.md）にない項目を planner に調べさせる
     2. コピー     : tools/copy-sources.ps1 で 01_変更前 / 02_変更後 にコピーする
     3. 計画       : tools/check-tasks.ps1 が通らなければ planner にタスク分解させる（2回まで）
     4. 結合テスト : 結合テスト項目が作成済みでなければ planner に作らせる（2回まで。通らなくても実装は進める）
+  エージェントへの依頼は、チャットと同じ .github/prompts/<工程>.prompt.md の文面を使う（チャットでも自動でも同じ指示になる）。
+  仕様が出そろう前でも、承認済みの設計項目から進められる（設計項目ごとの承認：tools/approve-design.ps1）。
     5. 実装と統合 : 次をタスクがなくなるまで繰り返す
          - tools/schedule-tasks.ps1 -CreateWorktrees で、実行できるタスクの worktree を作る
          - implementer を全タスク同時に動かす（同時実行数の上限なし）
@@ -67,7 +71,8 @@ function Write-Step { param([string]$Text) Write-Output ''; Write-Output "■ $T
 if (-not $projectId) { Write-Output "エラー: $tasksRel の frontmatter に project がありません。"; exit 1 }
 if ((Get-CurrentBranch $Root) -ne $release) { Write-Output "エラー: 統合ブランチ $release で実行してください。"; exit 1 }
 if (-not $designRel -or -not (Test-Path -LiteralPath (Join-Path $Root $designRel))) { Write-Output "エラー: 設計書 $designRel がありません。"; exit 1 }
-if ((Get-DesignInfo (Join-Path $Root $designRel)).Status -ne '承認済み') { Write-Output "エラー: 設計書 $designRel がまだ承認されていません。人が確認して status を「承認済み」にしてから実行してください。"; exit 1 }
+$approvedCount = @((Get-DesignInfo (Join-Path $Root $designRel)).Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -eq '承認済み' }).Count
+if ($approvedCount -eq 0) { Write-Output "エラー: 設計書 $designRel に承認済みの詳細設計（DD-）がありません。人が確認して tools/approve-design.ps1 で承認してから実行してください。"; exit 1 }
 $dirty = @(& git -C $Root status --porcelain --untracked-files=no)
 if ($dirty.Count -gt 0) { Write-Output 'エラー: commit していない変更があります。commit してから実行してください。'; exit 1 }
 $systems = Get-SystemRoots $Root
@@ -100,6 +105,8 @@ elseif ($ext -eq '.cmd' -or $ext -eq '.bat') { $launcher = @{ Exe = $env:ComSpec
 else { $launcher = @{ Exe = $exePath; Pre = @() } }
 # Copilot CLI が非対話でもリポジトリの agents / skills を読むようにする
 $env:GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS = 'true'
+# 依頼の最後の tools/save-step.ps1 は、まとめ役から動いているときは何もしない（記録と commit はまとめ役が行う）
+$env:HARNESS_ORCHESTRATED = '1'
 
 function ConvertTo-ArgString {
     param([string[]]$Items)
@@ -115,7 +122,14 @@ $logDir = Join-Path $Root '.harness/agent-logs'
 if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
 $csvRel = "tasks/metrics/$projectId-agents.csv"
 $csvPath = Join-Path $Root $csvRel
-if (-not (Test-Path -LiteralPath $csvPath)) { Write-Utf8File $csvPath "time,task,agent,step,exitCode,seconds`n" }
+if (-not (Test-Path -LiteralPath $csvPath)) { Write-Utf8File $csvPath "time,task,agent,step,exitCode,seconds,prompt,model,harness,via`n" }
+
+function New-Job {
+    # 工程の決まった依頼から、エージェントの呼び出しを作る
+    param([string]$Step, [string]$Task, [string]$WorkDir, [string]$Name, [int]$AheadBefore = 0)
+    $sp = Get-StepPrompt -Root $Root -Step $Step -Values @{ project = $projectId; task = $Task }
+    return @{ Task = $(if ($Task) { $Task } else { $projectId }); Agent = $sp.Agent; Step = $(if ($Name) { $Name } else { $Step }); Prompt = $sp.Text; Version = $sp.Version; WorkDir = $WorkDir; AheadBefore = $AheadBefore }
+}
 $script:agentCalls = 0
 
 function Test-JobDone {
@@ -182,8 +196,7 @@ function Start-AgentGroup {
         }
         $code = $(if ($r.Process.HasExited) { $r.Process.ExitCode } else { -1 })
         $sec = [int]((Get-Date) - $r.Started).TotalSeconds
-        $line = "{0},{1},{2},{3},{4},{5}`n" -f (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss'), $r.Job.Task, $r.Job.Agent, $r.Job.Step, $code, $sec
-        [System.IO.File]::AppendAllText($csvPath, $line, (New-Object System.Text.UTF8Encoding($false)))
+        $null = Add-StepRecord -Root $Root -ProjectId $projectId -Task $r.Job.Task -Agent $r.Job.Agent -Step $r.Job.Step -ExitCode ([string]$code) -Seconds ([string]$sec) -Prompt $r.Job.Version -Via 'run-project'
         [pscustomobject]@{ Job = $r.Job; Code = $code }
     }
 }
@@ -234,7 +247,6 @@ function Set-Hold {
     Write-Output "  保留: $TaskId（$Reason）"
 }
 
-$systemText = (@($systems.Keys | ForEach-Object { "$_ = $($systems[$_])" }) -join '、')
 
 # ---------------------------------------------------------------- 保留のタスクの再開（-Retry）
 foreach ($rid in $Retry) {
@@ -264,22 +276,42 @@ foreach ($rid in $Retry) {
     Write-Output "再開: $rid（worktree：$wt）"
 }
 
-# ---------------------------------------------------------------- 1. 影響調査
 # チームの地図（汎用ナレッジの team/）から .github/instructions/team.instructions.md を作り直す
 $teamOut = @(& (Join-Path $PSScriptRoot 'build-team-instructions.ps1') -Root $Root)
 if ($teamOut.Count -gt 0) { Save-Changes @('.github/instructions') '[HARNESS] チームの instructions を更新する' }
+
+# ---------------------------------------------------------------- 0. 設計の変更
+Write-Step '設計の承認と変更'
+$designFull = Join-Path $Root $designRel
+foreach ($l in @(& (Join-Path $PSScriptRoot 'sync-design.ps1') -Path $Path -Root $Root -Mark)) { Write-Output "  $l" }
+$dinfo0 = Get-DesignInfo $designFull
+$apMap = @{}; foreach ($s in $dinfo0.Sections) { if ($s.Id) { $apMap[$s.Id] = $s.Approval } }
+$pendingItems = @($dinfo0.Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -ne '承認済み' } | ForEach-Object { "$($_.Id)（$($_.Approval)）" })
+Write-Output ("  承認済みの詳細設計：{0} 件{1}" -f $approvedCount, $(if ($pendingItems.Count -gt 0) { "。まだ進めない項目：$($pendingItems -join ', ')" } else { '' }))
+$review = @((Get-TaskList $Path).Tasks | Where-Object { $_.Status -eq '要確認' })
+$ready = @($review | Where-Object { $t = $_; @($t.DesignIds | Where-Object { $apMap.ContainsKey($_) -and $apMap[$_] -ne '承認済み' }).Count -eq 0 })
+if ($ready.Count -gt 0) {
+    Write-Output "  要確認のタスクを planner に見直させます：$(@($ready | ForEach-Object { $_.Id }) -join ', ')"
+    Invoke-Agents @(New-Job -Step 'design-change' -WorkDir $Root)
+    Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId の設計の変更を見直す"
+}
+$stillReview = @((Get-TaskList $Path).Tasks | Where-Object { $_.Status -eq '要確認' } | ForEach-Object { $_.Id })
+if ($stillReview.Count -gt 0) { Write-Output "  要確認のまま（人が設計項目を承認し直すか、見直す）：$($stillReview -join ', ')" }
+
+# ---------------------------------------------------------------- 1. 影響調査
 Write-Step '影響調査'
-for ($i = 1; $i -le $MaxPlanAttempts; $i++) {
-    $rows = @()
-    if (Test-Path -LiteralPath (Join-Path $Root $filesRel)) { $rows = @((Get-TargetFileList (Join-Path $Root $filesRel)).Rows) }
-    if ($rows.Count -gt 0) { Write-Output "  対象ファイル：$($rows.Count) 件"; break }
-    $prompt = "影響調査をしてください。設計書 $designRel を読み、既存システムのソース（$systemText）から、修正が必要なファイルと影響を受けるファイルを調べ、$filesRel の表に書いてください（形式は templates/target-files.md）。ファイルは「システム名/元の相対パス」で書きます。最初に team-profile Skill の手順で、過去の案件の影響調査の記録とチームの担当範囲を確かめてください（tools/search-impact.ps1）。他チームの範囲のファイルは直さず「他チームへの依頼」に書きます。既存システムのソースは読むだけで、編集しないでください。"
-    Invoke-Agents @(@{ Task = $projectId; Agent = 'planner'; Step = 'impact'; Prompt = $prompt; WorkDir = $Root })
+for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
+    $todo = Get-UninvestigatedItems -Root $Root -DesignPath $designFull -FilesPath (Join-Path $Root $filesRel)
+    if ($todo.Count -eq 0) { break }
+    if ($i -eq $MaxPlanAttempts) { Write-Output "  注意: 次の設計項目の影響調査ができませんでした：$($todo -join ', ')"; break }
+    Write-Output "  まだ影響調査をしていない設計項目：$($todo -join ', ')"
+    Invoke-Agents @(New-Job -Step 'impact' -WorkDir $Root)
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId の影響調査（対象ファイルの一覧）"
 }
 $rows = @()
 if (Test-Path -LiteralPath (Join-Path $Root $filesRel)) { $rows = @((Get-TargetFileList (Join-Path $Root $filesRel)).Rows) }
 if ($rows.Count -eq 0) { Write-Output "停止: 対象ファイルの一覧（$filesRel）ができませんでした。.harness/agent-logs/ を確認してください。"; exit 1 }
+Write-Output "  対象ファイル：$($rows.Count) 件"
 
 # ---------------------------------------------------------------- 2. コピー
 Write-Step '対象ファイルのコピー'
@@ -290,10 +322,8 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     foreach ($l in $copyOut) { Write-Output "  $l" }
     if ($copyCode -eq 0) { $copyOk = $true; break }
     if ($i -eq $MaxPlanAttempts) { break }
-    # 一覧の誤り（他チームの範囲、対象外、種別の誤りなど）は planner に直させる
-    $errs = (@($copyOut | Where-Object { $_ -match '^エラー' } | Select-Object -First 10) -join ' ／ ')
-    $prompt = "対象ファイルの一覧 $filesRel にエラーがあります。直してください（形式は templates/target-files.md）。他チームの範囲や対象外のファイルで、直さないものは表から外して「他チームへの依頼」に書きます。範囲外の変更にしてよいのは、設計書に承認が書かれているものだけです。エラー：$errs"
-    Invoke-Agents @(@{ Task = $projectId; Agent = 'planner'; Step = 'impact-fix'; Prompt = $prompt; WorkDir = $Root })
+    # 一覧の誤り（他チームの範囲、対象外、未承認の設計項目など）は、影響調査の依頼で planner に直させる（依頼の中で copy-sources を通す）
+    Invoke-Agents @(New-Job -Step 'impact' -Name 'impact-fix' -WorkDir $Root)
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId の対象ファイルの一覧を直す"
 }
 if (-not $copyOk) { Write-Output "停止: コピーできませんでした。$filesRel を直してから再実行してください。"; exit 1 }
@@ -305,13 +335,13 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     $chk = @(& (Join-Path $PSScriptRoot 'check-tasks.ps1') -Path $Path -Root $Root)
     if ($LASTEXITCODE -eq 0) { $planOk = $true; Write-Output "  タスク定義のチェック：OK（$(@((Get-TaskList $Path).Tasks).Count) タスク）"; break }
     if ($i -eq $MaxPlanAttempts) { break }
-    $errs = (@($chk | Where-Object { $_ -match '^エラー' } | Select-Object -First 10) -join ' ／ ')
-    $prompt = "タスク分解をしてください。task-breakdown Skill の手順で、設計書 $designRel から $tasksRel にタスクを書きます。修正するファイルは $after/<システム名>/<元の相対パス> の形にし、$filesRel に載っているファイルだけにしてください（足りなければ $filesRel に追記してください）。tools/check-tasks.ps1 -Path $tasksRel が通るまで直してください。今のチェック結果：$errs"
-    Invoke-Agents @(@{ Task = $projectId; Agent = 'planner'; Step = 'plan'; Prompt = $prompt; WorkDir = $Root })
+    Invoke-Agents @(New-Job -Step 'plan' -WorkDir $Root)
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId のタスク分解"
     & (Join-Path $PSScriptRoot 'copy-sources.ps1') -Path (Join-Path $Root $filesRel) -Root $Root | ForEach-Object { Write-Output "  $_" }
 }
 if (-not $planOk) { Write-Output "停止: タスク定義のチェックが通りません（$MaxPlanAttempts 回）。tools/check-tasks.ps1 -Path $tasksRel の結果を見て直してから再実行してください。"; exit 1 }
+# 計画したときの設計の内容をタスクに記録する（あとで設計項目が変わったら「要確認」にするため）
+& (Join-Path $PSScriptRoot 'sync-design.ps1') -Path $Path -Root $Root -Mark | ForEach-Object { Write-Output "  $_" }
 
 # ---------------------------------------------------------------- 4. 結合テスト項目
 Write-Step '結合テスト項目'
@@ -320,8 +350,7 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     if (Test-Path -LiteralPath (Join-Path $Root $itRel)) { $it = ((& (Join-Path $PSScriptRoot 'check-it.ps1') -Path (Join-Path $Root $itRel) -Root $Root -AsJson) | Out-String) | ConvertFrom-Json }
     if ($it -and $it.ok -and $it.status -eq '作成済み') { Write-Output "  結合テスト項目：作成済み（$($it.summary.items) 項目）"; break }
     if ($i -eq $MaxPlanAttempts) { Write-Output '  注意: 結合テスト項目が作成済みになりませんでした（実装は続けます。完了確認で未完了になります）'; break }
-    $prompt = "結合テスト項目を作ってください。task-breakdown Skill の「結合テスト項目」の手順で、設計書 $designRel から $itRel に書き、tools/check-it.ps1 -Path $itRel が通ったら status を「作成済み」にしてください。"
-    Invoke-Agents @(@{ Task = $projectId; Agent = 'planner'; Step = 'it'; Prompt = $prompt; WorkDir = $Root })
+    Invoke-Agents @(New-Job -Step 'it' -WorkDir $Root)
     Save-Changes @('tasks') "[TASKS] $projectId の結合テスト項目"
 }
 
@@ -355,8 +384,7 @@ for ($round = 1; $round -le 100; $round++) {
             $wt = Get-TaskWorktreePath -Root $Root -TaskId $t.Id
             if (-not $wt) { Set-Hold $t.Id 'worktree が見つからない'; continue }
             $aheadBefore[$t.Id] = 0
-            $jobs += @{ Task = $t.Id; Agent = 'implementer'; Step = 'implement'; WorkDir = $wt; AheadBefore = 0
-                Prompt = "tasks ファイル $tasksRel の $($t.Id) を実装してください。.harness/current-task.json の修正するファイルだけを直し、check-and-retry Skill の手順で tools/run-checks.ps1 を実行します。合格したら、件名を「[$($t.Id)] <内容>」、本文に「Refs: <設計項目ID>」として commit してください。3回で合格しなければ、tasks/escalations/$($t.Id).md にエスカレーション票を書いて止まってください。" }
+            $jobs += New-Job -Step 'implement' -Task $t.Id -WorkDir $wt
         }
         foreach ($t in $toFix) {
             $wt = Get-TaskWorktreePath -Root $Root -TaskId $t.Id
@@ -364,9 +392,7 @@ for ($round = 1; $round -le 100; $round++) {
             $key = "$projectId/$($t.Id)"
             $state[$key] = $(if ($state.ContainsKey($key)) { $state[$key] } else { 0 }) + 1
             $aheadBefore[$t.Id] = Get-AheadCount $t.Id
-            $reviewFile = [System.IO.Path]::GetFullPath((Join-Path $Root "tasks/reviews/$($t.Id).md"))
-            $jobs += @{ Task = $t.Id; Agent = 'implementer'; Step = "fix$($state[$key])"; WorkDir = $wt; AheadBefore = $aheadBefore[$t.Id]
-                Prompt = "$($t.Id) のレビューで差し戻されました。レビュー結果 $reviewFile の指摘を直し、tools/run-checks.ps1 で合格を確認してから、件名を「[$($t.Id)] レビュー指摘を修正」、本文に「Refs: <設計項目ID>」として commit してください。3回で合格しなければ、tasks/escalations/$($t.Id).md にエスカレーション票を書いて止まってください。" }
+            $jobs += New-Job -Step 'implement' -Task $t.Id -WorkDir $wt -Name "fix$($state[$key])" -AheadBefore $aheadBefore[$t.Id]
         }
         Save-State
         if ($jobs.Count -gt 0) {
@@ -386,8 +412,7 @@ for ($round = 1; $round -le 100; $round++) {
         $rjobs = @()
         foreach ($t in $toReview) {
             if ((Get-TaskList $Path).Tasks | Where-Object { $_.Id -eq $t.Id -and $_.Status -ne '実装中' }) { continue }
-            $rjobs += @{ Task = $t.Id; Agent = 'reviewer'; Step = 'review'; WorkDir = $Root
-                Prompt = "$($t.Id) をレビューしてください。review-diff Skill の手順で、ブランチ task/$($t.Id) を $release と比べ（git diff $release...task/$($t.Id)）、$tasksRel の $($t.Id) の受け入れ条件とレビュー観点で判定し、結果を tasks/reviews/$($t.Id).md に templates/review.md の形式で書いてください。判定は 合格 / 差し戻し / 人に確認 のどれかです。" }
+            $rjobs += New-Job -Step 'review' -Task $t.Id -WorkDir $Root
         }
         if ($rjobs.Count -gt 0) {
             Invoke-Agents $rjobs
@@ -412,9 +437,9 @@ for ($round = 1; $round -le 100; $round++) {
 Save-Changes @($csvRel) "[TASKS] $projectId のエージェント呼び出しを記録する"
 Write-Step '結果'
 $final = (Get-TaskList $Path).Tasks
-$cnt = [ordered]@{ '未着手' = 0; '実装中' = 0; '保留' = 0; '完了' = 0 }
+$cnt = [ordered]@{ '未着手' = 0; '実装中' = 0; '保留' = 0; '要確認' = 0; '完了' = 0 }
 foreach ($t in $final) { if ($cnt.Contains($t.Status)) { $cnt[$t.Status]++ } }
-Write-Output ("  タスク：完了 {0} / 保留 {1} / 実装中 {2} / 未着手 {3}" -f $cnt['完了'], $cnt['保留'], $cnt['実装中'], $cnt['未着手'])
+Write-Output ("  タスク：完了 {0} / 保留 {1} / 要確認 {2} / 実装中 {3} / 未着手 {4}" -f $cnt['完了'], $cnt['保留'], $cnt['要確認'], $cnt['実装中'], $cnt['未着手'])
 Write-Output "  エージェントの呼び出し：今回 $($script:agentCalls) 回（記録：$csvRel）"
 & (Join-Path $PSScriptRoot 'check-complete.ps1') -Path $Path -Root $Root | ForEach-Object { Write-Output "  $_" }
 $complete = ($LASTEXITCODE -eq 0)
@@ -424,6 +449,10 @@ if ($complete) {
 } else {
     Write-Output '次にすること（人）：'
     $holds = @($final | Where-Object { $_.Status -eq '保留' } | ForEach-Object { $_.Id })
+    $revs = @($final | Where-Object { $_.Status -eq '要確認' } | ForEach-Object { $_.Id })
+    if ($revs.Count -gt 0) { Write-Output "  - 要確認のタスク（$($revs -join ', ')）：設計項目が変わっている。人が tools/approve-design.ps1 で承認し直してから、このスクリプトをもう一度実行する（planner が見直す）" }
+    $pend = @((Get-DesignInfo $designFull).Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -ne '承認済み' } | ForEach-Object { $_.Id })
+    if ($pend.Count -gt 0) { Write-Output "  - 未承認の設計項目（$($pend -join ', ')）：承認したら、このスクリプトをもう一度実行する（その項目から続きを進める）" }
     if ($holds.Count -gt 0) { Write-Output "  - 保留のタスク（$($holds -join ', ')）のエスカレーション票 tasks/escalations/ を読み、分け直すか引き取る。直したら、このスクリプトをもう一度実行する" }
     Write-Output '  - 上の完了確認で × の項目を確認する'
 }

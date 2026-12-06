@@ -26,6 +26,12 @@
 
 Lint と静的解析は、`02_変更後` のうち `01_変更前` から変わった行だけを見ます。
 
+## 依頼の形
+
+人やまとめ役からの依頼は、工程ごとの決まった依頼（`.github/prompts/<工程>.prompt.md`）で来ます。チャットでは `/design-review`、`/impact`、`/plan`、`/it`、`/design-change`、`/start-wave`、`/implement`、`/review`、`/knowledge`、`/team-map`、`/next` で呼びます。まとめ役も同じ文面を使います。依頼に書かれた手順を、順番どおり、省かずに行い、最後の `tools/save-step.ps1` で記録と commit をします。
+
+設計項目は項目ごとに人が承認します。承認済みの項目だけを、影響調査・タスク分解・実装の対象にします。承認後に中身が変わった項目のタスクは「要確認」になり、見直すまで進めません。
+
 ## 共通ルール
 
 - mainブランチに直接commitしない。mainへのmergeは人が行う
@@ -40,13 +46,14 @@ Lint と静的解析は、`02_変更後` のうち `01_変更前` から変わ�
 - Lintの抑制コメントには、必ず理由を書く
 - 分からないことは推測で埋めず、「不明点」として報告する
 - 次の操作は人が行う。エージェントは実行しない
+  - `tools/approve-design.ps1`（設計の承認）
   - `tools/apply-knowledge.ps1`（ナレッジの反映）
-  - `tools/schedule-tasks.ps1 -CreateWorktrees`（実装の開始）と `tools/integrate-tasks.ps1`（統合）
+  - `tools/integrate-tasks.ps1`（統合）
   - `tools/check-complete.ps1 -Merge`（完了確認と main への merge）
   - `tools/run-project.ps1`（まとめ役。人が設計の承認の後に実行する）
 - フックを無効にする操作（`--no-verify` など）をしない
 - 外部への通信（Web へのアクセス、`curl`、`Invoke-WebRequest`、`git push` など）をしない。客先のソースを外に出さないため（フックで止められる）
-- commit するのは implementer（自分のタスクの worktree で）とスクリプトだけ。planner と reviewer は commit しない
+- commit するのは implementer（自分のタスクの worktree で）とスクリプトだけ。planner と reviewer は git で直接 commit せず、依頼の最後の `tools/save-step.ps1` に任せる
 
 ## フックで止められる操作
 

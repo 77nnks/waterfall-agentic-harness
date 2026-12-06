@@ -5,7 +5,7 @@
 .DESCRIPTION
   このハーネスのゴールは「実装の完了」と「独自Lint・cppcheck の結果の確認」まで。
   次の項目を確認し、すべて満たせば「完了」とする。人はこの結果を見て、案件を終える。
-    1. 設計書が承認済み
+    1. すべての設計項目が承認済みで、承認後に変わっていない
     2. タスク定義のチェックが通る（check-tasks.ps1）
     3. すべてのタスクが「完了」で、統合ブランチに統合した記録（merge か [T-xxx] の commit）がある
     4. 完了したタスクすべてに、判定「合格」のレビュー結果がある
@@ -47,8 +47,9 @@ $dd = @()
 if ($designRel -and (Test-Path -LiteralPath (Join-Path $Root $designRel))) {
     $dinfo = Get-DesignInfo (Join-Path $Root $designRel)
     $dd = @($dinfo.Sections | Where-Object { $_.Id -match '^DD-' } | ForEach-Object { $_.Id })
-    Add-Item '設計書が承認済み' ($dinfo.Status -eq '承認済み') @("status: $($dinfo.Status)")
-} else { Add-Item '設計書が承認済み' $false @("設計書 $designRel がありません") }
+    $ng = @($dinfo.Sections | Where-Object { $_.Id -and $_.Approval -ne '承認済み' } | ForEach-Object { "$($_.Id)：$($_.Approval)" })
+    Add-Item 'すべての設計項目が承認済み（承認後の変更なし）' ($ng.Count -eq 0) $ng
+} else { Add-Item 'すべての設計項目が承認済み（承認後の変更なし）' $false @("設計書 $designRel がありません") }
 
 # 2. タスク定義
 $out = & (Join-Path $PSScriptRoot 'check-tasks.ps1') -Path $Path -Root $Root

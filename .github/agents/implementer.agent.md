@@ -14,11 +14,14 @@ model: 'gpt-6-luna'
 
 ## 進め方
 
+依頼は、決まった依頼 `.github/prompts/implement.prompt.md`（チャットでは `/implement`）で来ます。その手順を、順番どおり、省かずに行ってください。
+
 1. 担当するタスクを `tasks/` から読む。読むのは担当タスクだけ
 2. 「修正するファイル」に書かれたファイル（`02_変更後/` の下）だけを修正する。`01_変更前/` は元のファイルで、修正しない。呼び出し元や宣言を確かめるときは、既存システムのソース全体（`.harness/config.json` の `systems`）を読む（読むだけ）
 3. `check-and-retry` Skill の手順で、`tools/run-checks.ps1` を実行する（独自Lint・静的解析・ソースの形式をまとめて行い、回数を記録する）
 4. 不合格なら修正して再実行する。**再実行は3回まで**
 5. 合格したら、タスクIDを付けてcommitする
+6. 最後に `tools/save-step.ps1 -Task <タスクID> -Step implement` で実行を記録する
 
 ## 守ること
 

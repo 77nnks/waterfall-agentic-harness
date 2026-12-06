@@ -129,6 +129,18 @@
 | D. 機能の索引（機能、入口、関連ファイル）と、過去の記録の検索 | `team/features.md`、`tools/search-impact.ps1` |
 | E. 地図と索引を載せたチームの instructions と、影響調査の手順の Skill | `tools/build-team-instructions.ps1`、`.github/skills/team-profile/` |
 
+## 第2.14段階（済）：進め方の再現性
+
+ハーネスは薄いまま、チャットで進めても、まとめ役で進めても、同じ手順・同じ指示で動くようにする。
+
+| 内容 | 置き場所 |
+|---|---|
+| 工程ごとの決まった依頼。チャットでは `/impact` などで呼び、まとめ役も同じ文面を使う | `.github/prompts/*.prompt.md`、`Get-StepPrompt` |
+| 依頼の版・モデル・ハーネスの版を、チャットとまとめ役の両方で記録する。依頼の最後に、工程の成果を決まった件名で commit する | `tools/save-step.ps1`、`tasks/metrics/<案件ID>-agents.csv` |
+| 設計項目ごとの承認。仕様が出そろう前でも、承認済みの項目から影響調査・タスク分解・実装に進める。完了確認は全項目の承認が必要 | `tools/approve-design.ps1`、`check-tasks.ps1`、`copy-sources.ps1`、`check-complete.ps1` |
+| 承認後に設計項目が変わったら、その項目のタスクを「要確認」にし、承認し直したら planner が見直す | `tools/sync-design.ps1`、`.github/prompts/design-change.prompt.md` |
+| コピーと worktree の作成を、planner に任せられるようにする（統合・merge・承認・ナレッジの反映は人のまま） | planner の agent ファイル、`start-wave` の依頼 |
+
 ## 第3段階：運用と測定
 
 - 基準タスクを決め、`report-metrics.ps1` で合格率と再実行の回数を比べる運用を始める

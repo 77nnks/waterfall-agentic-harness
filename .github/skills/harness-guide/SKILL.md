@@ -32,8 +32,9 @@ description: 案件の今の状況と次にすることを案内する。「次�
 | 準備（PCごと、ハーネスのリポジトリで） | `tools/init-shared-knowledge.ps1`、`tools/add-system.ps1 -Name <システム名> -Path <フォルダ>` | - |
 | 案件の開始（ハーネスのリポジトリで） | `tools/new-project.ps1 -Id <案件ID> -Name <案件名> -Dir <作業フォルダ>` | 案件のリポジトリを作る |
 | 設計 | 設計書HTMLを書く → `tools/check-design.ps1` | planner（design-check）で点検 |
-| **設計の承認** | 点検の指摘に対応し、設計書の status を「承認済み」にする | - |
-| まとめ役 | `tools/run-project.ps1 -Path tasks/<案件ID>.md` を実行する（保留を直したら `-Retry <タスクID>` を付けて再実行） | 影響調査・コピー・タスク分解・結合テスト項目・実装・レビュー・統合を自動で進める |
+| **設計の承認** | 点検の指摘に対応し、できた設計項目から `tools/approve-design.ps1 -Path <設計書> -Items DD-001,…`（全部なら `-All`）で承認する | - |
+| まとめ役 | `tools/run-project.ps1 -Path tasks/<案件ID>.md` を実行する（保留を直したら `-Retry <タスクID>` を付けて再実行。設計項目を追加で承認したら、もう一度実行） | 承認済みの項目の影響調査・コピー・タスク分解・結合テスト項目・実装・レビュー・統合を自動で進める |
+| チャットで1工程ずつ | 決まった依頼を順に使う：`/impact` → `/plan` → `/it` → `/start-wave` → 各 worktree で `/implement` → `/review` → `integrate-tasks.ps1`。設計が変わったら `/design-change`、迷ったら `/next` | 依頼の最後の `save-step.ps1` が記録と commit をする |
 | **完了確認** | `tools/check-complete.ps1 -Report -Merge` で独自Lint・cppcheck の結果を確認し、main に merge | - |
 | ナレッジ（後でまとめて） | 判定を記入し `tools/apply-knowledge.ps1 -Commit` | planner（propose-knowledge） |
 

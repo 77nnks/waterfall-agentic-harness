@@ -113,8 +113,8 @@ if (-not $NoCommit) {
 Write-Output ''
 Write-Output "統合ブランチ $release を作りました。次の手順："
 Write-Output "  0. 既存システムのソースの場所を登録する（PCごとに1回）：tools/add-system.ps1 -Name <システム名> -Path <フォルダ>"
-Write-Output "  1. $designRel に設計を書く（人）→ tools/check-design.ps1 でチェック → planner に点検を依頼"
-Write-Output '  2. 指摘に対応したら、設計書の status を「承認済み」にする（設計の承認）'
-Write-Output "  3. tools/run-project.ps1 -Path tasks/$Id.md で、影響調査から統合までを自動で進める"
+Write-Output "  1. $designRel に設計を書く（人）→ tools/check-design.ps1 でチェック → planner に点検を依頼（/design-review）"
+Write-Output "  2. できた設計項目から承認する（設計の承認）：tools/approve-design.ps1 -Path $designRel -Items DD-001,…（全部なら -All）"
+Write-Output "  3. tools/run-project.ps1 -Path tasks/$Id.md で、承認済みの項目の影響調査から統合までを自動で進める（チャットなら /impact → /plan → /it → /start-wave → /implement → /review）"
 Write-Output "  4. tools/check-complete.ps1 -Path tasks/$Id.md -Report -Merge（完了確認）"
 exit 0

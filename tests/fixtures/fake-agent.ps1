@@ -1,5 +1,5 @@
 ﻿# テスト用の Copilot CLI の代わり。run-project.ps1 から「エージェント名 プロンプト」で呼ばれる
-#   planner     : プロンプトの内容（影響調査 / タスク分解 / 結合テスト項目）に応じてファイルを書く
+#   planner     : 依頼の「工程:」（impact / plan / it / design-change）に応じてファイルを書く
 #   implementer : 修正するファイルに1行足して commit する
 #   reviewer    : T-001 は1回目だけ失敗（終了コード 3、何も書かない）→ やり直しで合格、T-002 は1回目だけ差し戻し、
 #                 T-003 はいつも差し戻し（.harness/fake-pass-T-003 があれば合格）
@@ -10,16 +10,17 @@ function Write-Text { param($Path, $Text) $d = Split-Path -Parent $Path; if ($d 
 $root = (& git rev-parse --show-toplevel)
 $pid_ = [regex]::Match($Prompt, 'P-[A-Za-z0-9-]+').Value -replace '-(files|it)$', ''
 $design = "docs/design/$pid_.html"
-# 設計書の詳細設計（DD-）をすべて拾い、タスクと結合テスト項目をそれに対応させる
+# 設計書の承認済みの詳細設計（DD-）を拾い、タスクと結合テスト項目をそれに対応させる
 $dds = 'DD-001'
 $dp = Join-Path $root $design
 if (Test-Path $dp) {
-    $found = @([regex]::Matches([System.IO.File]::ReadAllText($dp, $enc), 'id="(DD-\d+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    Import-Module (Join-Path $root 'tools/lib/Harness.psm1') -Force
+    $found = @((Get-DesignInfo $dp).Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -eq '承認済み' } | ForEach-Object { $_.Id })
     if ($found.Count -gt 0) { $dds = ($found -join ', ') }
 }
 switch ($Agent) {
     'planner' {
-        if ($Prompt -match '影響調査') {
+        if ($Prompt -match '工程: impact') {
             Write-Text (Join-Path $root "tasks/$pid_-files.md") @"
 ---
 project: $pid_
@@ -34,7 +35,7 @@ design: $design
 | EC/src/app/main.cpp | 変更 | DD-001 | 呼び出し元 |
 | UI/src/View.cs | 追加 | DD-001 | 画面 |
 "@
-        } elseif ($Prompt -match 'タスク分解') {
+        } elseif ($Prompt -match '工程: plan') {
             $tasks = "---`nproject: $pid_`ndesign: $design`n---`n`n# タスク一覧`n"
             $n = 0
             foreach ($f in @('02_変更後/EC/src/config/loader.cpp', '02_変更後/EC/src/app/main.cpp', '02_変更後/UI/src/View.cs')) {
@@ -43,7 +44,12 @@ design: $design
             }
             $tasks += "`n## 対応するタスクがない設計項目`nなし`n"
             Write-Text (Join-Path $root "tasks/$pid_.md") $tasks
-        } elseif ($Prompt -match '結合テスト項目') {
+        } elseif ($Prompt -match '工程: design-change') {
+            # 要確認のタスクを、そのまま見直し済みにする
+            $tf = Join-Path $root "tasks/$pid_.md"
+            $ids = @([regex]::Matches([System.IO.File]::ReadAllText($tf, $enc), '(?ms)^## (T-\d+)[^\n]*\n(?:(?!^## ).)*?- 状態: 要確認') | ForEach-Object { $_.Groups[1].Value })
+            if ($ids.Count -gt 0) { & (Join-Path $root 'tools/sync-design.ps1') -Path $tf -Confirm ($ids -join ',') -NoCommit | Out-Null }
+        } elseif ($Prompt -match '工程: it') {
             Write-Text (Join-Path $root "tasks/$pid_-it.md") "---`nproject: $pid_`ndesign: $design`nstatus: 作成済み`n---`n`n| ID | 設計項目 | 前提条件 | 手順 | 期待結果 | 参照した過去指摘 | 備考 |`n|---|---|---|---|---|---|---|`n| IT-001 | $dds | なし | 起動する | 動く |  |  |`n`n## 対応する項目がない設計項目`nなし`n"
         }
     }

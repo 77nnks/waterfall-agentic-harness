@@ -36,6 +36,15 @@ $notes = @()
 $before = Get-BeforeDir
 $after = Get-AfterDir
 $errors = @()
+# 設計項目の承認（承認済みの設計項目のファイルだけをコピーする）
+$approvals = @{}
+$lfm = (Read-Frontmatter (Read-Utf8File $Path)).Meta
+$designRel = $lfm['design']
+if ((-not $designRel -or $designRel -match '<') -and $lfm['project']) {
+    $tp = Join-Path $Root "tasks/$($lfm['project']).md"
+    if (Test-Path -LiteralPath $tp) { $designRel = (Get-TaskList $tp).Meta['design'] }
+}
+if ($designRel -and $designRel -notmatch '<' -and (Test-Path -LiteralPath (Join-Path $Root $designRel))) { $approvals = Get-DesignApprovals (Join-Path $Root $designRel) }
 if (-not $list.HasTable) { $errors += '対象ファイルの表（| ファイル | 種別 | 設計項目 | 理由 |）がありません' }
 if ($list.Rows.Count -eq 0 -and $list.HasTable) { $errors += '対象ファイルが1つもありません' }
 
@@ -46,6 +55,9 @@ foreach ($r in $list.Rows) {
     if (-not $m.Success -or $r.File -match '\.\.') { $errors += "$p は「システム名/元の相対パス」の形にしてください"; continue }
     $sys = $m.Groups[1].Value; $rel = $m.Groups[2].Value
     if (@('変更', '追加', '範囲外の変更') -notcontains $r.Kind) { $errors += "$p 種別は 変更 / 追加 / 範囲外の変更 のどれかにしてください"; continue }
+    $rowIds = Split-IdList $r.DesignIds   # 配列を返す（@() で包まない）
+    $notApproved = @($rowIds | Where-Object { $approvals.ContainsKey($_) -and $approvals[$_].Approval -ne '承認済み' })
+    if ($notApproved.Count -gt 0) { $errors += "$p の設計項目 $($notApproved -join ', ') はまだ承認されていない（または承認後に変わった）ため、コピーしません。承認されてから一覧に入れてください"; continue }
     $sc = Get-ScopeClass $scope $r.File
     if ($r.Kind -eq '範囲外の変更') {
         if (-not $r.Reason -or $r.Reason.Trim() -eq '') { $errors += "$p 範囲外の変更には理由（誰の承認を得たか）を書いてください"; continue }

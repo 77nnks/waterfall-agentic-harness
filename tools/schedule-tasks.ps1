@@ -54,7 +54,7 @@ foreach ($t in $tasks) { $byId[$t.Id] = $t }
 
 $done = @{}
 foreach ($t in $tasks) { if ($t.Status -eq '完了') { $done[$t.Id] = $true } }
-$inProgress = @($tasks | Where-Object { $_.Status -eq '実装中' -or $_.Status -eq '保留' } | ForEach-Object { $_.Id })
+$inProgress = @($tasks | Where-Object { $_.Status -eq '実装中' -or $_.Status -eq '保留' -or $_.Status -eq '要確認' } | ForEach-Object { $_.Id })
 $busyFiles = @{}
 foreach ($id in $inProgress) { foreach ($f in $byId[$id].Files) { $busyFiles[(Get-PathKey (ConvertTo-RepoPath $f $Root))] = $id } }
 

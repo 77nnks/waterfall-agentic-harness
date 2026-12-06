@@ -13,7 +13,7 @@
     2. タスクの worktree（.harness/current-task.json がある）で、「修正するファイル」以外の編集
     3. シェルからの次の操作
        - 上の1のファイルへの書き込み
-       - tools/apply-knowledge.ps1・apply-team-profile.ps1・record-impact.ps1 の実行、main への merge（check-complete.ps1 -Merge）（人が行う）
+       - tools/approve-design.ps1・apply-knowledge.ps1・apply-team-profile.ps1・record-impact.ps1 の実行、main への merge（check-complete.ps1 -Merge）（人が行う）
        - フックを無効にする操作（--no-verify、core.hooksPath の変更など）
     4. -Agent を付けて呼ばれたとき（エージェントごとのフック）、そのエージェントが編集してよい場所以外の編集
        planner  : tasks/、knowledge/inbox/、knowledge/projects/（ただし tasks/reviews/ は除く）
@@ -126,6 +126,7 @@ if (Test-IsShellTool $tool) {
     if (-not $cmd) { Out-NoDecision }
     $c = $cmd -replace '\\', '/'
     if ($c -match 'apply-knowledge') { Out-Deny 'ナレッジの反映（tools/apply-knowledge.ps1）は、提案を判定した人が実行します。' }
+    if ($c -match 'approve-design') { Out-Deny '設計の承認（tools/approve-design.ps1）は人が行います。点検の結果を報告してください。' }
     if ($c -match 'apply-team-profile') { Out-Deny 'チームの地図の反映（tools/apply-team-profile.ps1）は、下書きを確認した人が実行します。下書きは knowledge/inbox/ に置いてください。' }
     if ($c -match 'record-impact') { Out-Deny '影響調査の記録（tools/record-impact.ps1）は、完了確認で main に merge したときに残ります。' }
     if ($c -match 'build-team-instructions') { Out-Deny 'チームの instructions は、まとめ役と tools/apply-team-profile.ps1 が作り直します。' }

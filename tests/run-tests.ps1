@@ -558,7 +558,7 @@ try {
     $installer = Join-Path $repo 'tools/install-harness.ps1'
     $r = Invoke-Script $installer @('-Target', $target) -WorkDir $repo
     Assert ($r.Code -eq 0) 'ハーネスを対象のリポジトリに入れられる' ($r.Out + $r.Err)
-    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'lint/static-analysis.json', 'templates/design-doc.html', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'docs/harness/user-guide.html', 'docs/harness/images/project-flow.svg', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
+    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/prompts/impact.prompt.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'lint/static-analysis.json', 'templates/design-doc.html', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'docs/harness/user-guide.html', 'docs/harness/images/project-flow.svg', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
     $missing = @($must | Where-Object { -not (Test-Path (Join-Path $target $_)) })
     Assert ($missing.Count -eq 0) '必要なファイルがコピーされる' ($missing -join ', ')
     Assert (-not (Test-Path (Join-Path $target 'samples')) -and -not (Test-Path (Join-Path $target 'tests'))) 'サンプルとテストはコピーしない'
@@ -630,6 +630,7 @@ try {
     Assert ((Read-Utf8File (Join-Path $target '01_変更前/EC/src/config/loader.cpp')) -notmatch 'T-001') '01_変更前 は元のまま'
     $csv = Join-Path $target 'tasks/metrics/P-TEST-agents.csv'
     Assert ((Test-Path $csv) -and @(Get-TextLines (Read-Utf8File $csv) | Where-Object { $_ -match ',reviewer,' }).Count -ge 6) 'エージェントの呼び出しを記録する' $runOut
+    Assert (@(Get-TextLines (Read-Utf8File $csv) | Where-Object { $_ -match ',planner,impact,0,\d+,impact@[0-9a-f]{12},[^,]*,[0-9a-f]+,run-project$' }).Count -ge 1) 'まとめ役も、決まった依頼の版・モデル・ハーネスの版を記録する' (Read-Utf8File $csv)
     Assert ($runOut -match '完了確認：未完了' -and $runOut -match 'T-003') '最後に完了確認と、人がすることを表示する' $runOut
     Assert ($r.Code -eq 2) '未完了なら終了コード 2' $runOut
     Assert ($runOut -match '○ 独自Lint の違反がない') 'コピーしただけの既存コードの違反（INFINITE）は出さない' $runOut
@@ -751,6 +752,76 @@ try {
     Assert ((@(& git -C $pr log --format=%s main) -join "`n") -match 'ハーネスを導入する') '導入を main に commit する'
     $r = Invoke-Script (Join-Path $hcopy 'tools/new-project.ps1') @('-Id', 'P-DIR', '-Name', 'x', '-Dir', $projects) -WorkDir $hcopy
     Assert ($r.Code -eq 1 -and $r.Out -match '空ではありません') '既にあるフォルダには作らない' $r.Out
+
+    # ------------------------------------------------------------ 設計項目ごとの承認と、設計の変更
+    Write-Output 'approve-design / sync-design / step prompts'
+    $pdp = Join-Path $pr 'docs/design/P-DIR.html'
+    Write-Utf8File $pdp ((Read-Utf8File $pdp) -replace '</body>', "<section id=`"DD-002`" data-from=`"BD-001`">`n<h2>DD-002 呼び出し元の対応</h2>`n<p>呼び出し元でエラーを扱う。</p>`n</section>`n`n</body>")
+    Invoke-Git $pr add -A
+    Invoke-Git $pr commit -q -m '[DOCS] 設計を書く'
+    $r = Invoke-Script (Join-Path $pr 'tools/run-project.ps1') @('-Path', 'tasks/P-DIR.md') -WorkDir $pr
+    Assert ($r.Code -eq 1 -and $r.Out -match '承認済みの詳細設計') '承認済みの設計項目がなければ、まとめ役は始めない' $r.Out
+    $r = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'powershell' @{ command = 'pwsh -File tools/approve-design.ps1 -Path docs/design/P-DIR.html -All' } $pr) -WorkDir $pr
+    Assert ($r.Out -match 'deny') '設計の承認はエージェントが実行できない' $r.Out
+    $r = Invoke-Script (Join-Path $pr 'tools/approve-design.ps1') @('-Path', 'docs/design/P-DIR.html', '-Items', 'DD-001') -WorkDir $pr
+    $ap = Get-DesignApprovals $pdp
+    Assert ($r.Code -eq 0 -and $ap['DD-001'].Approval -eq '承認済み' -and $ap['DD-002'].Approval -eq '未承認' -and $ap['DD-001'].ApprovedHash) '設計項目ごとに承認し、承認したときの内容を記録する' ($r.Out + $r.Err)
+    Assert ((@(& git -C $pr log --format=%s -1) -join '') -match '設計項目を承認する（DD-001）') '承認を commit する'
+    Assert ((Get-UninvestigatedItems -Root $pr -DesignPath $pdp -FilesPath (Join-Path $pr 'tasks/P-DIR-files.md')) -join ',' -eq 'DD-001') '承認済みでまだ影響調査をしていない項目が分かる（書き方の例は数えない）'
+    $pfl = Join-Path $pr 'tasks/P-DIR-files.md'
+    Write-Utf8File $pfl ((Read-Utf8File $pfl) -replace '(\| ファイル \| 種別 \| 設計項目 \| 理由 \|\r?\n\|---\|---\|---\|---\|)', "`$1`n| EC/src/config/loader.cpp | 変更 | DD-001 | タイムアウト |`n| EC/src/app/main.cpp | 変更 | DD-002 | 呼び出し元 |")
+    $r = Invoke-Script (Join-Path $pr 'tools/copy-sources.ps1') @('-Path', 'tasks/P-DIR-files.md', '-NoCommit') -WorkDir $pr
+    Assert ($r.Code -eq 1 -and $r.Out -match 'DD-002 はまだ承認されていない') '未承認の設計項目のファイルはコピーしない' $r.Out
+    Write-Utf8File $pfl ((Read-Utf8File $pfl) -replace '\| EC/src/app/main\.cpp \| 変更 \| DD-002 \| 呼び出し元 \|\r?\n', '')
+    $r = Invoke-Script (Join-Path $pr 'tools/copy-sources.ps1') @('-Path', 'tasks/P-DIR-files.md') -WorkDir $pr
+    Assert ($r.Code -eq 0 -and (Test-Path (Join-Path $pr '02_変更後/EC/src/config/loader.cpp'))) '承認済みの設計項目のファイルはコピーする' ($r.Out + $r.Err)
+    $ptf = Join-Path $pr 'tasks/P-DIR.md'
+    $taskHead = "---`nproject: P-DIR`ndesign: docs/design/P-DIR.html`n---`n`n# タスク一覧`n"
+    $t1 = "`n## T-001 タイムアウト`n- 状態: 未着手`n- 設計項目: DD-001`n- 修正するファイル:`n  - 02_変更後/EC/src/config/loader.cpp`n- 依存タスク: なし`n- 受け入れ条件:`n  - [ ] タイムアウトする`n- 検証方法: cppcheck、Lint`n- 参照した過去指摘: 該当なし（理由: テスト）`n"
+    $t2 = "`n## T-002 呼び出し元`n- 状態: 未着手`n- 設計項目: DD-002`n- 修正するファイル:`n  - 02_変更後/EC/src/config/loader.cpp`n- 依存タスク: なし`n- 受け入れ条件:`n  - [ ] 扱う`n- 検証方法: cppcheck、Lint`n- 参照した過去指摘: 該当なし（理由: テスト）`n"
+    Write-Utf8File $ptf ($taskHead + $t1 + $t2)
+    $r = Invoke-Script (Join-Path $pr 'tools/check-tasks.ps1') @('-Path', 'tasks/P-DIR.md') -WorkDir $pr
+    Assert ($r.Code -eq 1 -and $r.Out -match 'DD-002 はまだ承認されていません') '未承認の設計項目のタスクは作れない' $r.Out
+    Write-Utf8File $ptf ($taskHead + $t1)
+    $r = Invoke-Script (Join-Path $pr 'tools/check-tasks.ps1') @('-Path', 'tasks/P-DIR.md') -WorkDir $pr
+    Assert ($r.Code -eq 0 -and $r.Out -match '未承認の設計項目.*DD-002') '承認済みの項目だけでタスク定義が通り、未承認の項目は注意を出す' $r.Out
+    $r = Invoke-Script (Join-Path $pr 'tools/sync-design.ps1') @('-Path', 'tasks/P-DIR.md', '-Mark') -WorkDir $pr
+    Assert ($r.Code -eq 0 -and (Get-TaskList $ptf).Tasks[0].DesignStamp -match '^DD-001@[0-9a-f]{12}$') '計画したときの設計の内容をタスクに記録する' ($r.Out + $r.Err)
+    Write-Utf8File $pdp ((Read-Utf8File $pdp) -replace '(<h2>DD-001[^<]*</h2>)', "`$1`n<p>タイムアウトは10秒にする。</p>")
+    Invoke-Git $pr add -A
+    Invoke-Git $pr commit -q -m '[DOCS] 設計を変える'
+    Assert ((Get-DesignApprovals $pdp)['DD-001'].Approval -eq '変更あり') '承認後に中身が変わった設計項目は「変更あり」になる'
+    $r = Invoke-Script (Join-Path $pr 'tools/sync-design.ps1') @('-Path', 'tasks/P-DIR.md', '-Mark') -WorkDir $pr
+    $tk = (Get-TaskList $ptf).Tasks[0]
+    Assert ($tk.Status -eq '要確認' -and $tk.PrevStatus -eq '未着手' -and $r.Out -match 'DD-001') '設計項目が変わったら、そのタスクを「要確認」にし、元の状態を残す' $r.Out
+    $r = Invoke-Script (Join-Path $pr 'tools/check-tasks.ps1') @('-Path', 'tasks/P-DIR.md') -WorkDir $pr
+    Assert ($r.Code -eq 0) '要確認のタスクがあっても、タスク定義のチェックは通る' $r.Out
+    $r = Invoke-Script (Join-Path $pr 'tools/sync-design.ps1') @('-Path', 'tasks/P-DIR.md', '-Confirm', 'T-001') -WorkDir $pr
+    Assert ($r.Code -eq 1 -and $r.Out -match '承認し直して') '承認し直す前は、見直しを終えられない' $r.Out
+    $r = Invoke-Script (Join-Path $pr 'tools/check-complete.ps1') @('-Path', 'tasks/P-DIR.md') -WorkDir $pr
+    Assert ($r.Code -eq 1 -and $r.Out -match 'DD-001：変更あり' -and $r.Out -match 'DD-002：未承認') '完了確認は、すべての設計項目の承認と、承認後の変更がないことを確かめる' $r.Out
+    Invoke-Script (Join-Path $pr 'tools/approve-design.ps1') @('-Path', 'docs/design/P-DIR.html', '-Items', 'DD-001') -WorkDir $pr | Out-Null
+    $r = Invoke-Script (Join-Path $pr 'tools/sync-design.ps1') @('-Path', 'tasks/P-DIR.md', '-Confirm', 'T-001') -WorkDir $pr
+    $tk = (Get-TaskList $ptf).Tasks[0]
+    Assert ($r.Code -eq 0 -and $tk.Status -eq '未着手' -and -not $tk.PrevStatus -and $tk.DesignStamp -eq "DD-001@$((Get-DesignApprovals $pdp)['DD-001'].Hash)") '承認し直したら見直しを終え、元の状態と新しい設計の内容に戻す' ($r.Out + $r.Err)
+    # 工程ごとの決まった依頼
+    $sp = Get-StepPrompt -Root $pr -Step 'plan' -Values @{ project = 'P-DIR' }
+    Assert ($sp.Agent -eq 'planner' -and $sp.Text -match '工程: plan' -and $sp.Text -match 'tasks/P-DIR\.md' -and $sp.Text -notmatch '\$\{input' -and $sp.Version -match '^plan@[0-9a-f]{12}$') '決まった依頼に案件IDを入れ、版を付けて読める'
+    $threw = $false; try { $null = Get-StepPrompt -Root $pr -Step 'implement' -Values @{ project = 'P-DIR' } } catch { $threw = $true }
+    Assert $threw '依頼に入れる値が足りなければ止める'
+    $bad = @(Get-ChildItem (Join-Path $pr '.github/prompts') -Filter *.prompt.md | Where-Object { $a = (Read-Frontmatter (Read-Utf8File $_.FullName)).Meta['agent']; -not $a -or -not (Test-Path (Join-Path $pr ".github/agents/$a.agent.md")) })
+    Assert ($bad.Count -eq 0 -and @(Get-ChildItem (Join-Path $pr '.github/prompts') -Filter *.prompt.md).Count -ge 10) 'すべての依頼に、あるエージェントが指定されている' (($bad | ForEach-Object Name) -join ', ')
+    Invoke-Git $pr add -A
+    Invoke-Git $pr commit -q -m '[TASKS] テストのタスク' --no-verify
+    Write-Utf8File $ptf ((Read-Utf8File $ptf) + "`n")
+    $env:HARNESS_ORCHESTRATED = '1'
+    $r = Invoke-Script (Join-Path $pr 'tools/save-step.ps1') @('-Project', 'P-DIR', '-Step', 'plan') -WorkDir $pr
+    Remove-Item Env:HARNESS_ORCHESTRATED
+    Assert ($r.Out -match 'まとめ役' -and -not (Test-Path (Join-Path $pr 'tasks/metrics/P-DIR-agents.csv'))) 'まとめ役から動いているときは、記録も commit もしない' $r.Out
+    $r = Invoke-Script (Join-Path $pr 'tools/save-step.ps1') @('-Project', 'P-DIR', '-Step', 'plan') -WorkDir $pr
+    $acsv = Read-Utf8File (Join-Path $pr 'tasks/metrics/P-DIR-agents.csv')
+    Assert ($r.Code -eq 0 -and $acsv -match ',P-DIR,planner,plan,,,plan@[0-9a-f]{12},[^,]*,[0-9a-f]+,chat') 'チャットの依頼の最後に、依頼の版・モデル・ハーネスの版を記録する' ($r.Out + $acsv)
+    Assert ((@(& git -C $pr log --format=%s -1) -join '') -eq '[TASKS] P-DIR のタスク分解（チャット）' -and @(& git -C $pr status --porcelain -- tasks).Count -eq 0) 'その工程の成果を決まった件名で commit する' ($r.Out + $r.Err)
 
     # ------------------------------------------------------------ 実機での確認用の試し（samples/trial）
     Write-Output 'start-trial'

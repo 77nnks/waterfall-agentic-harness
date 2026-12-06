@@ -21,7 +21,7 @@ if (-not $Root) { $Root = Get-RepoRoot }
 $tasksDir = Join-Path $Root 'tasks'
 $taskFiles = @()
 if (Test-Path -LiteralPath $tasksDir) {
-    $taskFiles = @(Get-ChildItem -LiteralPath $tasksDir -Filter '*.md' -File | Where-Object { $_.BaseName -notmatch '-(it|complete)$' })
+    $taskFiles = @(Get-ChildItem -LiteralPath $tasksDir -Filter '*.md' -File | Where-Object { $_.BaseName -notmatch '-(it|complete|files)$' })
 }
 $all = @()
 foreach ($f in $taskFiles) {
@@ -33,7 +33,16 @@ foreach ($f in $taskFiles) {
 
     $designStatus = '設計書なし'
     $dr = $parsed.Meta['design']
-    if ($dr -and (Test-Path -LiteralPath (Join-Path $Root $dr))) { $designStatus = (Get-DesignInfo (Join-Path $Root $dr)).Status }
+    $approvedN = 0; $changedIds = @(); $pendingIds = @(); $uninvestigated = @()
+    if ($dr -and (Test-Path -LiteralPath (Join-Path $Root $dr))) {
+        $di = Get-DesignInfo (Join-Path $Root $dr)
+        $dds = @($di.Sections | Where-Object { $_.Id -match '^DD-' })
+        $approvedN = @($dds | Where-Object { $_.Approval -eq '承認済み' }).Count
+        $changedIds = @($dds | Where-Object { $_.Approval -eq '変更あり' } | ForEach-Object { $_.Id })
+        $pendingIds = @($dds | Where-Object { $_.Approval -eq '未承認' } | ForEach-Object { $_.Id })
+        $designStatus = $(if ($dds.Count -gt 0 -and $approvedN -eq $dds.Count) { '承認済み' } elseif ($approvedN -gt 0) { "一部承認（$approvedN / $($dds.Count)）" } else { '未承認' })
+        $uninvestigated = Get-UninvestigatedItems -Root $Root -DesignPath (Join-Path $Root $dr) -FilesPath (Join-Path $Root "tasks/$pid_-files.md")
+    }
 
     $plan = 'タスクなし'
     if ($parsed.Tasks.Count -gt 0) {
@@ -41,7 +50,7 @@ foreach ($f in $taskFiles) {
         $plan = $(if ($LASTEXITCODE -eq 0) { 'チェックOK' } else { 'エラーあり' })
     }
 
-    $counts = [ordered]@{ '未着手' = 0; '実装中' = 0; '保留' = 0; '完了' = 0 }
+    $counts = [ordered]@{ '未着手' = 0; '実装中' = 0; '保留' = 0; '要確認' = 0; '完了' = 0 }
     foreach ($t in $parsed.Tasks) { if ($counts.Contains($t.Status)) { $counts[$t.Status]++ } }
 
     $reviews = @{}
@@ -66,11 +75,15 @@ foreach ($f in $taskFiles) {
     # 次にすること
     $next = $null
     $runText = "まとめ役を実行する（止まった所から続きを進める）：tools/run-project.ps1 -Path $rel"
-    if ($designStatus -ne '承認済み') { $next = "設計書（$dr）を書いて点検し、status を「承認済み」にする（設計の承認）。今の状態：$designStatus" }
+    if ($approvedN -eq 0) { $next = "設計書（$dr）を書いて点検し（/design-review）、できた設計項目から承認する（設計の承認）：tools/approve-design.ps1 -Path $dr -Items DD-001,…（全部なら -All）" }
+    elseif ($changedIds.Count -gt 0) { $next = "承認後に変わった設計項目（$($changedIds -join ', ')）を確認し、tools/approve-design.ps1 で承認し直す。そのあと /design-change（またはまとめ役）でタスクを見直す" }
+    elseif ($counts['要確認'] -gt 0) { $next = "要確認のタスクを見直す：/design-change（またはまとめ役：$runText）" }
+    elseif ($uninvestigated.Count -gt 0) { $next = "承認済みの設計項目（$($uninvestigated -join ', ')）の影響調査：/impact（またはまとめ役：$runText）" }
     elseif ($escalations.Count -gt 0) { $next = "エスカレーション票（tasks/escalations/）を確認し、分け直すか引き取る：$($escalations -join ', ')。直したら $runText" }
     elseif ($plan -ne 'チェックOK' -or $counts['未着手'] -gt 0 -or $counts['実装中'] -gt 0) { $next = $runText }
     elseif ($counts['保留'] -gt 0) { $next = "保留のタスクの扱いを決める（$($counts['保留']) 件）" }
     elseif ($itStatus -ne '作成済み' -or -not $itOk) { $next = "結合テスト項目（tasks/$pid_-it.md）を作り、status を「作成済み」にする（今：$itStatus）。$runText でも作られる" }
+    elseif ($pendingIds.Count -gt 0) { $next = "未承認の設計項目（$($pendingIds -join ', ')）を承認する：tools/approve-design.ps1 -Path $dr -Items …。承認したら、その項目から続きを進める" }
     else { $next = "完了確認を行う：tools/check-complete.ps1 -Path $rel -Report -Merge" }
 
     $all += [pscustomobject]@{
@@ -86,7 +99,7 @@ if ($all.Count -eq 0) { Write-Output '案件がありません。tools/new-proje
 foreach ($p in $all) {
     Write-Output "■ $($p.Project)（$($p.TasksFile)）"
     Write-Output ("  設計書：{0}　タスク定義：{1}" -f $p.Design, $p.Plan)
-    Write-Output ("  タスク：未着手 {0} / 実装中 {1} / 保留 {2} / 完了 {3}" -f $p.Counts['未着手'], $p.Counts['実装中'], $p.Counts['保留'], $p.Counts['完了'])
+    Write-Output ("  タスク：未着手 {0} / 実装中 {1} / 保留 {2} / 要確認 {3} / 完了 {4}" -f $p.Counts['未着手'], $p.Counts['実装中'], $p.Counts['保留'], $p.Counts['要確認'], $p.Counts['完了'])
     if ($p.ToIntegrate.Count -gt 0) { Write-Output ("  統合待ち（レビュー合格）：{0}" -f ($p.ToIntegrate -join ', ')) }
     if ($p.Returned.Count -gt 0) { Write-Output ("  差し戻し：{0}" -f ($p.Returned -join ', ')) }
     if ($p.Escalations.Count -gt 0) { Write-Output ("  エスカレーション：{0}" -f ($p.Escalations -join ', ')) }

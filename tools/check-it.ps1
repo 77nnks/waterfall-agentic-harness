@@ -30,6 +30,9 @@ if (@('作成中', '作成済み') -notcontains $status) { [void]$errors.Add("fr
 
 $designIds = Get-ProjectDesignIds -Root $Root -ProjectId $fm.Meta['project'] -DesignFile $fm.Meta['design']
 $findingIds = Get-AllFindingIds $Root
+$approvals = @{}
+if ($fm.Meta['design'] -and (Test-Path -LiteralPath (Join-Path $Root $fm.Meta['design']))) { $approvals = Get-DesignApprovals (Join-Path $Root $fm.Meta['design']) }
+$pending = @()
 
 # 表を読む
 $rows = @()
@@ -76,10 +79,12 @@ foreach ($d in ($designIds.Keys | Sort-Object)) {
     if ($d -notmatch '^DD-') { continue }
     if ($designName -and $designIds[$d] -ne $designName) { continue }
     if ($covered.ContainsKey($d) -or $excused -match [regex]::Escape($d)) { continue }
+    if ($approvals.ContainsKey($d) -and $approvals[$d].Approval -ne '承認済み') { $pending += $d; continue }   # 未承認の項目は、承認されてから作る
     $msg = "設計項目 $d に対応する結合テスト項目がありません（対象外なら「対応する項目がない設計項目」に理由を書く）"
     if ($status -eq '作成中') { [void]$warnings.Add($msg) } else { [void]$errors.Add($msg) }
 }
 
+if ($pending.Count -gt 0) { [void]$warnings.Add("未承認の設計項目（承認されたら結合テスト項目を作る）：$($pending -join ', ')") }
 $summary = [pscustomobject]@{ items = $rows.Count }
 if ($AsJson) {
     [pscustomobject]@{ ok = ($errors.Count -eq 0); status = $status; summary = $summary; errors = @($errors); warnings = @($warnings) } | ConvertTo-Json -Depth 4

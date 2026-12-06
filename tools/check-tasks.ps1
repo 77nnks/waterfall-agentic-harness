@@ -6,11 +6,12 @@
   - 各タスクに、設計項目・修正するファイル・受け入れ条件・検証方法・参照した過去指摘があるか
   - 設計項目IDが docs/design/ の設計書に存在するか
   - 参照した過去指摘が、案件（knowledge/findings/、F-）か汎用ナレッジ（G-）に存在するか（「該当なし（理由: …）」は可）
-  - 状態が決められた値（未着手 / 実装中 / 保留 / 完了）か
+  - 状態が決められた値（未着手 / 実装中 / 保留 / 要確認 / 完了）か
   - 対象ファイルの一覧（tasks/<案件ID>-files.md）があるとき、修正するファイルが 02_変更後/ の下にあり、一覧に載っているか
-  - frontmatter の design の設計書があり、承認済み（人による設計の承認を通過）か
+  - frontmatter の design の設計書があり、タスクの設計項目が承認済みか（設計項目ごとに承認できる。tools/approve-design.ps1）
+    承認後に中身が変わった設計項目のタスクは「要確認」になっていること（tools/sync-design.ps1 -Mark）
   - 依存タスクが存在するか、循環していないか
-  - 設計書の設計項目（DD-）のうち、どのタスクにも対応していないもの
+  - 承認済みの設計項目（DD-）のうち、どのタスクにも対応していないもの（未承認の項目は注意だけ）
     （「## 対応するタスクがない設計項目」にIDと理由を書いたものは除く）
   計画は人の承認なしで始めるため、このチェックが通ることが実装開始の条件になる（schedule-tasks.ps1）。
 
@@ -47,16 +48,14 @@ function Test-TaskFile {
 
     if ($tasks.Count -eq 0) { [void]$errors.Add('タスク（## T-xxx）が1つもありません') }
 
-    # 設計の承認：設計書が承認済みか
+    # 設計の承認：設計項目ごと
+    $approvals = @{}
     $designRel = $parsed.Meta['design']
     if (-not $designRel -or $designRel -match '<') { [void]$errors.Add('frontmatter: design（設計書のパス）がありません') }
     else {
         $designPath = Join-Path $Root $designRel
         if (-not (Test-Path -LiteralPath $designPath)) { [void]$errors.Add("設計書 $designRel がありません") }
-        else {
-            $dinfo = Get-DesignInfo $designPath
-            if ($dinfo.Status -ne '承認済み') { [void]$errors.Add("設計書 $designRel がまだ承認されていません（status: $($dinfo.Status)）。人が承認してからタスクに分解してください") }
-        }
+        else { $approvals = Get-DesignApprovals $designPath }
     }
 
     $seen = @{}
@@ -69,6 +68,10 @@ function Test-TaskFile {
         foreach ($d in $t.DesignIds) {
             if ($designIds.Count -gt 0 -and -not $designIds.ContainsKey($d)) {
                 [void]$errors.Add("$p 設計項目 $d が docs/design/ の設計書にありません")
+            } elseif ($approvals.ContainsKey($d) -and $t.Status -ne '要確認') {
+                $a = $approvals[$d].Approval
+                if ($a -eq '未承認') { [void]$errors.Add("$p 設計項目 $d はまだ承認されていません。人が承認してから（tools/approve-design.ps1）タスクにしてください") }
+                elseif ($a -eq '変更あり') { [void]$errors.Add("$p 設計項目 $d は承認後に変わっています。tools/sync-design.ps1 -Path tasks/$($parsed.Meta['project']).md -Mark でタスクを「要確認」にしてください") }
             }
         }
         if ($t.Files.Count -eq 0) { [void]$errors.Add("$p 修正するファイルがありません（並行実行の判定に使うので必須です）") }
@@ -134,12 +137,15 @@ function Test-TaskFile {
     $covered = @{}
     foreach ($t in $tasks) { foreach ($d in $t.DesignIds) { $covered[$d] = $true } }
     $designFile = $parsed.Meta['design']
+    $pending = @()
     foreach ($id in ($designIds.Keys | Sort-Object)) {
         if ($id -notmatch '^DD-') { continue }
         if ($designFile -and $designIds[$id] -ne [System.IO.Path]::GetFileName($designFile)) { continue }
+        if ($approvals.ContainsKey($id) -and $approvals[$id].Approval -ne '承認済み') { if (-not $covered.ContainsKey($id)) { $pending += $id }; continue }
         if (-not $covered.ContainsKey($id) -and $excused -notmatch [regex]::Escape($id)) { [void]$errors.Add("設計項目 $id に対応するタスクがありません（対象外なら「対応するタスクがない設計項目」にIDと理由を書く）") }
     }
 
+    if ($pending.Count -gt 0) { [void]$warnings.Add("未承認の設計項目（承認されたらタスクにする）：$($pending -join ', ')") }
     return [pscustomobject]@{ Errors = @($errors); Warnings = @($warnings); Tasks = $tasks }
 }
 

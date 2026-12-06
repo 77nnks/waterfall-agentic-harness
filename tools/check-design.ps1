@@ -55,6 +55,9 @@ foreach ($s in $info.Sections) {
     if ($others.ContainsKey($s.Id)) { [void]$errors.Add("$p ID $($s.Id) は $($others[$s.Id]) でも使われています") }
     $mine[$s.Id] = $s
     if (-not $s.Heading.StartsWith($s.Id)) { [void]$errors.Add("$p $($s.Id) の見出しが「$($s.Id) …」で始まっていません") }
+    if ($s.ItemStatus -and @('作成中', '承認済み') -notcontains $s.ItemStatus) { [void]$errors.Add("$p $($s.Id) の data-status「$($s.ItemStatus)」は 作成中 / 承認済み のどちらかにしてください") }
+    if ($s.ItemStatus -eq '承認済み' -and -not $s.ApprovedHash) { [void]$warnings.Add("$($s.Id) は承認済みですが、承認したときの内容が記録されていません。tools/approve-design.ps1 で承認すると、承認後の変更を見つけられます") }
+    if ($s.Approval -eq '変更あり') { [void]$warnings.Add("$($s.Id) は承認したあとで中身が変わっています。未承認として扱います（承認し直すまで、この項目のタスクは「要確認」）") }
 }
 $referenced = @{}
 foreach ($s in $info.Sections) {
@@ -70,11 +73,15 @@ foreach ($s in $info.Sections) {
 }
 
 if ($AsJson) {
-    [pscustomobject]@{ ok = ($errors.Count -eq 0); status = $info.Status; project = $info.Project; errors = @($errors); warnings = @($warnings) } | ConvertTo-Json -Depth 4
+    $items = @($info.Sections | Where-Object { $_.Id } | ForEach-Object { [pscustomobject]@{ id = $_.Id; approval = $_.Approval } })
+    [pscustomobject]@{ ok = ($errors.Count -eq 0); status = $info.Status; project = $info.Project; items = $items; errors = @($errors); warnings = @($warnings) } | ConvertTo-Json -Depth 4
 } else {
     foreach ($e in $errors) { Write-Output "エラー: $e" }
     foreach ($w in $warnings) { Write-Output "警告: $w" }
-    if ($errors.Count -eq 0) { Write-Output ("OK: 設計項目 {0} 件（status: {1}）" -f $info.Sections.Count, $info.Status) }
+    if ($errors.Count -eq 0) {
+        $ok = @($info.Sections | Where-Object { $_.Approval -eq '承認済み' }).Count
+        Write-Output ("OK: 設計項目 {0} 件（status: {1}、承認済み {2} 件）" -f $info.Sections.Count, $info.Status, $ok)
+    }
 }
 if ($errors.Count -gt 0) { exit 1 }
 exit 0

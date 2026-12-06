@@ -35,7 +35,7 @@ if ($dest.TrimEnd('\', '/') -eq $source.TrimEnd('\', '/')) { Write-Output 'エ�
 # ハーネスのファイル（-Update で置き換える）
 $harnessItems = @(
     'AGENTS.md', '.gitattributes',
-    '.github/agents', '.github/skills', '.github/hooks', '.github/instructions',
+    '.github/agents', '.github/skills', '.github/hooks', '.github/instructions', '.github/prompts',
     '.githooks', 'tools', 'templates',
     'lint/rules', 'lint/tests', 'lint/README.md',
     'knowledge/README.md', 'knowledge/categories.md'

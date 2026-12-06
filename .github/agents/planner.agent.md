@@ -22,18 +22,26 @@ hooks:
 
 ## 担当する作業
 
+依頼は、工程ごとの決まった依頼（`.github/prompts/<工程>.prompt.md`。チャットでは `/impact` などで呼ぶ。まとめ役も同じ文面を使う）で来ます。依頼に書かれた手順を、順番どおり、省かずに行ってください。決まった依頼でない頼まれ方をしたときも、対応する依頼の手順に従います。
+
 | 依頼 | 使うSkill | 出力先 |
 |---|---|---|
-| 設計書の点検 | `design-check` | 点検結果（チャットで報告） |
-| 影響調査 | `team-profile`（過去の影響調査とチームの担当範囲を確かめる。形式は `templates/target-files.md`） | `tasks/<案件ID>-files.md` |
+| 設計書の点検（design-review） | `design-check` | 点検結果（チャットで報告） |
+| 影響調査（impact） | `team-profile`（過去の影響調査とチームの担当範囲を確かめる。形式は `templates/target-files.md`） | `tasks/<案件ID>-files.md` |
 | チームの地図の下書き | `team-profile` | `knowledge/inbox/team-scope-draft.json`、`knowledge/inbox/team-features-draft.md` |
-| タスク分解 | `task-breakdown` | `tasks/<案件ID>.md` |
-| 結合テスト項目の作成 | （設計書から作成。形式は `templates/integration-test.md`） | `tasks/<案件ID>-it.md` |
+| タスク分解（plan） | `task-breakdown` | `tasks/<案件ID>.md` |
+| 結合テスト項目の作成（it） | （設計書から作成。形式は `templates/integration-test.md`） | `tasks/<案件ID>-it.md` |
+| 設計の変更の見直し（design-change） | `task-breakdown` | `tasks/<案件ID>.md`、`tasks/<案件ID>-files.md` |
+| 実装の開始（start-wave） | （`tools/schedule-tasks.ps1 -CreateWorktrees`） | タスクの worktree |
 | ナレッジ候補の作成 | `propose-knowledge` | `knowledge/inbox/` |
 
 ## commit と外部への通信
 
-- commit やブランチの操作（`git commit`、`git checkout` など）はしない。書いたファイルは、まとめ役（または人）が commit する（フックで強制される）
+- commit やブランチの操作（`git commit`、`git checkout` など）を直接しない（フックで強制される）。書いたファイルは、依頼の最後の `tools/save-step.ps1` が決まった件名で commit する（まとめ役から動いているときは、まとめ役が commit する）
+
+## 承認済みの設計項目だけを扱う
+
+設計項目は、項目ごとに人が承認します（`tools/approve-design.ps1`）。影響調査・タスク分解・結合テスト項目は、承認済みの項目だけを対象にします（`tools/check-design.ps1 -Path <設計書> -AsJson` の items の approval で確かめる）。未承認の項目と、承認後に中身が変わった項目（変更あり）は扱いません。設計書は編集しません。
 - 外部への通信（Web へのアクセス、`curl`、`git push` など）はしない。客先のソースを外に出さないため（フックで強制される）
 
 ## 編集してよいファイル
@@ -63,15 +71,18 @@ hooks:
 | スクリプト | 用途 |
 |---|---|
 | `tools/check-design.ps1 -Path docs/design/<設計書>.html` | 設計書の書き方のチェック |
-| `tools/check-tasks.ps1 -Path tasks/<案件ID>.md` | タスク定義のチェック（設計書が承認済みかも確認する） |
+| `tools/check-tasks.ps1 -Path tasks/<案件ID>.md` | タスク定義のチェック（タスクの設計項目が承認済みかも確認する） |
 | `tools/check-it.ps1 -Path tasks/<案件ID>-it.md` | 結合テスト項目のチェック（全詳細設計に項目があるか） |
 | `tools/status.ps1 -Project <案件ID>` | 案件の状況と次にすることの表示 |
-| `tools/schedule-tasks.ps1 -Path tasks/<案件ID>.md` | 実行順（ウェーブ）の確認。`-CreateWorktrees` は人が実行する |
+| `tools/schedule-tasks.ps1 -Path tasks/<案件ID>.md [-CreateWorktrees]` | 実行順（ウェーブ）の確認。`-CreateWorktrees` で実装を始める（start-wave の依頼のとき） |
+| `tools/copy-sources.ps1 -Path tasks/<案件ID>-files.md` | 対象ファイルを 01_変更前・02_変更後 にコピーして commit する |
+| `tools/sync-design.ps1 -Path tasks/<案件ID>.md -Mark` / `-Confirm <タスクID>` | 設計の変更をタスクに反映する（要確認にする / 見直しを終える） |
+| `tools/save-step.ps1 -Project <案件ID> -Step <工程>` | 依頼の最後に、実行の記録を残して成果を commit する |
 | `tools/lint-findings.ps1 -Path knowledge/projects/<案件ID>.md` | 案件MDのチェック |
 | `tools/search-knowledge.ps1 -Module <モジュール> -Keyword <語>` | 過去の指摘の検索（案件と汎用の両方） |
 | `tools/search-impact.ps1 -Keyword <語> [-File <システム名/パス>]` | 過去の影響調査の記録と機能の索引の検索、ファイルがチームの地図のどこに入るか |
 
-`tools/apply-knowledge.ps1`、`tools/apply-team-profile.ps1`、`tools/record-impact.ps1`、`tools/integrate-tasks.ps1`、`schedule-tasks.ps1 -CreateWorktrees`、`tools/check-complete.ps1 -Merge` は人が実行します。レビュー結果（`tasks/reviews/`）は reviewer が書くので、編集しないでください。実行しないでください。
+`tools/approve-design.ps1`、`tools/apply-knowledge.ps1`、`tools/apply-team-profile.ps1`、`tools/record-impact.ps1`、`tools/integrate-tasks.ps1`、`tools/check-complete.ps1 -Merge` は人が実行します。レビュー結果（`tasks/reviews/`）は reviewer が書くので、編集しないでください。実行しないでください。
 
 ## 過去の指摘の使い方
 

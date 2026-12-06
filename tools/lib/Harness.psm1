@@ -268,6 +268,8 @@ function Get-TaskList {
             Verification = Get-Field $lines '検証方法'
             Findings     = Get-Field $lines '参照した過去指摘'
             Status       = $(if (Get-Field $lines '状態') { Get-Field $lines '状態' } else { '未着手' })
+            DesignStamp  = Get-Field $lines '設計の確認'
+            PrevStatus   = Get-Field $lines '確認前の状態'
         }
     }
     return [pscustomobject]@{ Meta = $fm.Meta; Tasks = $tasks }
@@ -289,6 +291,8 @@ function Get-DesignIds {
 
 function Get-DesignInfo {
     # 設計書HTMLの状態（meta name="status"）、案件ID（meta name="project"）、設計項目の一覧を返す
+    #   設計項目ごとの承認：section の data-status（作成中 / 承認済み）と data-approved（承認したときの内容のハッシュ）
+    #   Approval：承認済み（承認後に変わっていない）/ 変更あり（承認後に中身が変わった。承認し直すまで未承認として扱う）/ 未承認
     param([Parameter(Mandatory)][string]$Path)
     $text = Read-Utf8File $Path
     $meta = @{}
@@ -307,9 +311,103 @@ function Get-DesignInfo {
             if ($h.Success) { $heading = ($h.Groups[1].Value -replace '<[^>]+>', '').Trim(); break }
         }
         $fromIds = Split-IdList ($from -replace ',', ' ')   # Split-IdList は配列を返す（@() で包むと二重になる）
-        $sections += [pscustomobject]@{ Id = $id; From = $fromIds; Heading = $heading; Line = $i + 1 }
+        $itemStatus = [regex]::Match($attrs, '\bdata-status\s*=\s*"([^"]*)"').Groups[1].Value
+        $approvedHash = [regex]::Match($attrs, '\bdata-approved\s*=\s*"([^"]*)"').Groups[1].Value
+        # 中身のハッシュ（section の開始タグの行は含めない。承認の属性を書いても変わらない）
+        $body = @()
+        for ($j = $i + 1; $j -lt $lines.Count; $j++) {
+            if ($lines[$j] -match '</section>') { break }
+            $l = $lines[$j].Trim()
+            if ($l) { $body += $l }
+        }
+        $hash = Get-TextHash ($body -join "`n")
+        $approval = '未承認'
+        if ($itemStatus -eq '承認済み' -or $meta['status'] -eq '承認済み') {
+            $approval = $(if ($approvedHash -and $approvedHash -ne $hash) { '変更あり' } else { '承認済み' })
+        }
+        $sections += [pscustomobject]@{ Id = $id; From = $fromIds; Heading = $heading; Line = $i + 1; ItemStatus = $itemStatus; ApprovedHash = $approvedHash; Hash = $hash; Approval = $approval }
     }
     return [pscustomobject]@{ Path = $Path; Status = $meta['status']; Project = $meta['project']; Sections = $sections }
+}
+
+function Get-StepPrompt {
+    # 工程ごとの決まった依頼（.github/prompts/<工程>.prompt.md）を読み、${input:名前} に値を入れて返す
+    #   チャット（VS Code のプロンプトファイル）とまとめ役が同じ文面を使うため
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Step, [hashtable]$Values = @{})
+    $file = Join-Path $Root ".github/prompts/$Step.prompt.md"
+    if (-not (Test-Path -LiteralPath $file)) { throw "依頼のファイル .github/prompts/$Step.prompt.md がありません" }
+    $raw = Read-Utf8File $file
+    $fm = Read-Frontmatter $raw
+    $missing = @()
+    $body = [regex]::Replace($fm.Body.Trim(), '\$\{input:([A-Za-z]+)(:[^}]*)?\}', {
+        param($m)
+        $k = $m.Groups[1].Value
+        if ($Values.ContainsKey($k)) { return [string]$Values[$k] }
+        return $m.Value
+    })
+    if ($body -match '\$\{input:([A-Za-z]+)') { throw "依頼 $Step に入れる値がありません：$($Matches[1])" }
+    return [pscustomobject]@{ Step = $Step; Agent = $fm.Meta['agent']; Text = $body; Version = ("{0}@{1}" -f $Step, (Get-TextHash $raw)) }
+}
+
+function Get-AgentModel {
+    # .github/agents/<名前>.agent.md の model（記録用。リストならそのまま）
+    param([Parameter(Mandatory)][string]$Root, [string]$Agent)
+    if (-not $Agent) { return '' }
+    $f = Join-Path $Root ".github/agents/$Agent.agent.md"
+    if (-not (Test-Path -LiteralPath $f)) { return '' }
+    $m = [regex]::Match((Read-Utf8File $f), '(?m)^model\s*:\s*(.+)$')
+    if (-not $m.Success) { return '' }
+    return (($m.Groups[1].Value -replace "[\[\]'`"]", '') -replace '\s*,\s*', '|').Trim()
+}
+
+function Get-HarnessVersion {
+    # このリポジトリのハーネス（tools、.github、lint、templates）を最後に変えた commit（記録用）
+    param([Parameter(Mandatory)][string]$Root)
+    $h = @(& git -C $Root log -1 --format=%h -- tools .github lint templates AGENTS.md 2>$null)
+    if ($h.Count -gt 0 -and $h[0]) { return [string]$h[0] }
+    return ''
+}
+
+function Add-StepRecord {
+    # 工程の実行を tasks/metrics/<案件ID>-agents.csv に1行足す（まとめ役とチャットの両方）
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$ProjectId, [string]$Task, [string]$Agent, [string]$Step,
+          [string]$ExitCode = '', [string]$Seconds = '', [string]$Prompt = '', [string]$Via = 'chat')
+    $csv = Join-Path $Root "tasks/metrics/$ProjectId-agents.csv"
+    $dir = Split-Path -Parent $csv
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $csv)) { Write-Utf8File $csv "time,task,agent,step,exitCode,seconds,prompt,model,harness,via`n" }
+    $line = "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9}`n" -f (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss'), $Task, $Agent, $Step, $ExitCode, $Seconds, $Prompt, (Get-AgentModel $Root $Agent), (Get-HarnessVersion $Root), $Via
+    [System.IO.File]::AppendAllText($csv, $line, (New-Object System.Text.UTF8Encoding($false)))
+    return "tasks/metrics/$ProjectId-agents.csv"
+}
+
+function Get-UninvestigatedItems {
+    # 承認済みの詳細設計（DD-）のうち、対象ファイルの一覧にまだIDが出てこないもの（影響調査がまだの項目）
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$DesignPath, [string]$FilesPath)
+    $text = $(if ($FilesPath -and (Test-Path -LiteralPath $FilesPath)) { (Read-Frontmatter (Read-Utf8File $FilesPath)).Body } else { '' })
+    $text = [regex]::Replace($text, '(?s)<!--.*?-->', '')   # 書き方の例（コメント）は数えない
+    $out = @()
+    foreach ($s in (Get-DesignInfo $DesignPath).Sections) {
+        if ($s.Id -notmatch '^DD-' -or $s.Approval -ne '承認済み') { continue }
+        if ($text -notmatch ('(?<![\w-])' + [regex]::Escape($s.Id) + '(?![\w])')) { $out += $s.Id }
+    }
+    return ,$out
+}
+
+function Get-TextHash {
+    # 文字列の SHA256 の先頭12桁（設計項目の内容の比較に使う）
+    param([AllowEmptyString()][string]$Text)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { $bytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Text)) } finally { $sha.Dispose() }
+    return (-join ($bytes[0..5] | ForEach-Object { $_.ToString('x2') }))
+}
+
+function Get-DesignApprovals {
+    # 設計項目ID → 承認の状態（承認済み / 変更あり / 未承認）とハッシュ
+    param([Parameter(Mandatory)][string]$Path)
+    $map = @{}
+    foreach ($s in (Get-DesignInfo $Path).Sections) { if ($s.Id) { $map[$s.Id] = $s } }
+    return $map
 }
 
 function Get-ProjectDesignIds {
@@ -690,13 +788,20 @@ function Test-IsUnderPath {
 
 # ---------------------------------------------------------------- タスクの状態
 
-$script:TaskStatuses = @('未着手', '実装中', '保留', '完了')
+$script:TaskStatuses = @('未着手', '実装中', '保留', '要確認', '完了')
 
 function Get-TaskStatuses { return ,$script:TaskStatuses }
 
 function Set-TaskStatusText {
     # tasks.md の本文で、指定タスクの「状態」を書き換えた文字列を返す（欄がなければ見出しの直後に追加する）
     param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][string]$TaskId, [Parameter(Mandatory)][string]$Status)
+    return (Set-TaskFieldText -Text $Text -TaskId $TaskId -Field '状態' -Value $Status)
+}
+
+function Set-TaskFieldText {
+    # tasks.md の本文で、指定タスクの1行の欄（- 欄: 値）を書き換えた文字列を返す
+    #   欄がなければ追加する（状態は見出しの直後、ほかは状態の次）。-Value が空なら欄を消す
+    param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][string]$TaskId, [Parameter(Mandatory)][string]$Field, [AllowEmptyString()][string]$Value)
     $nl = $(if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" })
     $lines = Get-TextLines $Text
     $start = -1
@@ -708,13 +813,19 @@ function Set-TaskStatusText {
     for ($j = $start + 1; $j -lt $lines.Count; $j++) {
         if ($lines[$j] -match '^#{1,2}\s' -or $lines[$j].Trim() -eq '---') { $end = $j; break }
     }
-    $done = $false
-    for ($j = $start + 1; $j -lt $end; $j++) {
-        if ($lines[$j] -match '^\s*-\s*状態\s*[:：]') { $lines[$j] = "- 状態: $Status"; $done = $true; break }
-    }
     $list = New-Object System.Collections.ArrayList
     foreach ($l in $lines) { [void]$list.Add($l) }
-    if (-not $done) { $list.Insert($start + 1, "- 状態: $Status") }
+    $at = -1; $statusAt = -1
+    for ($j = $start + 1; $j -lt $end; $j++) {
+        if ($list[$j] -match ('^\s*-\s*' + [regex]::Escape($Field) + '\s*[:：]')) { $at = $j }
+        if ($list[$j] -match '^\s*-\s*状態\s*[:：]') { $statusAt = $j }
+    }
+    if ($at -ge 0) {
+        if ($Value) { $list[$at] = "- ${Field}: $Value" } else { $list.RemoveAt($at) }
+    } elseif ($Value) {
+        $pos = $(if ($Field -ne '状態' -and $statusAt -ge 0) { $statusAt + 1 } else { $start + 1 })
+        $list.Insert($pos, "- ${Field}: $Value")
+    }
     return (@($list) -join $nl)
 }
 

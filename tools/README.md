@@ -14,18 +14,21 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 | `doctor.ps1` | 環境（PowerShell、Git、フック、モデルID、静的解析ツール）を診断し、直し方を表示する | 人 |
 | `new-project.ps1` | 案件を始める。`-Dir` を付けてハーネスのリポジトリで実行すると、案件のリポジトリを作ってハーネスと設定（`.harness/config.json`）を入れ、フックを有効にする。統合ブランチ `release/<案件ID>`、ひな形、`01_変更前`・`02_変更後` を作る | 人 |
 | `add-system.ps1` | 既存システムのソースの場所（システム名とフォルダ）を `.harness/config.json` に登録する（PCごと） | 人 |
-| `run-project.ps1` | まとめ役。設計の承認の後に、影響調査・コピー・タスク分解・結合テスト項目・実装・レビュー・統合までを Copilot CLI で自動で進める。一時的な失敗は1回やり直す。`-Retry <タスクID>` で保留のタスクを再開 | **人のみ** |
-| `copy-sources.ps1` | 対象ファイルの一覧（`tasks/<案件ID>-files.md`）に従って、既存システムから `01_変更前`・`02_変更後` にコピーし、コピー元・更新日時・SHA256 を `01_変更前/コピー記録.csv` に残す | まとめ役、人 |
+| `approve-design.ps1` | 設計の承認：設計項目ごと（`-Items`）か全部（`-All`）を承認し、承認したときの内容を設計書に記録して commit する | **人のみ** |
+| `sync-design.ps1` | 設計の変更をタスクに反映する。`-Mark` で承認後に変わった項目のタスクを「要確認」にし、`-Confirm <タスクID>` で見直しを終える | まとめ役、planner |
+| `save-step.ps1` | チャットの決まった依頼の最後に、工程・依頼の版・モデル・ハーネスの版を記録し、その工程の成果を決まった件名で commit する（まとめ役から動いているときは何もしない） | planner、implementer、reviewer |
+| `run-project.ps1` | まとめ役。承認済みの設計項目について、影響調査・コピー・タスク分解・結合テスト項目・実装・レビュー・統合までを Copilot CLI で自動で進める。一時的な失敗は1回やり直す。`-Retry <タスクID>` で保留のタスクを再開 | **人のみ** |
+| `copy-sources.ps1` | 承認済みの設計項目の対象ファイルの一覧（`tasks/<案件ID>-files.md`）に従って、既存システムから `01_変更前`・`02_変更後` にコピーし、コピー元・更新日時・SHA256 を `01_変更前/コピー記録.csv` に残す | まとめ役、planner、人 |
 | `status.ps1` | 案件ごとの状況（設計の承認、タスク定義のチェック、タスクの状態、統合待ち、差し戻し、結合テスト）と次にすることを表示する | 人、planner（harness-guide） |
 | `install-hooks.ps1` | Gitのフックを有効にし、`.harness/` を作る（PCごとに1回） | 人 |
 | `init-shared-knowledge.ps1` | 汎用ナレッジのリポジトリを用意し、`.harness/config.json` にパスを書く | 人 |
 | `run-checks.ps1` | 独自Lint・静的解析（cppcheck）・ソースの形式をまとめて実行し、試行の回数を `.harness/metrics.json` に記録する | implementer |
 | `report-metrics.ps1` | `tasks/metrics/*.csv` から合格率と再実行回数、エージェントの呼び出し回数を集計する | 人 |
 | `check-design.ps1` | 設計書HTMLの書き方（meta、IDの形と重複、`data-from`、見出し）をチェックする | 人、planner |
-| `check-tasks.ps1` | タスク定義の必須項目と参照先、状態、全詳細設計への対応をチェックする。参照する設計書が承認済みでなければエラー。通れば実装を始められる | planner、フック |
-| `check-it.ps1` | 結合テスト項目をチェックする（全詳細設計への対応） | planner、フック |
+| `check-tasks.ps1` | タスク定義の必須項目と参照先、状態、承認済みの全詳細設計への対応をチェックする。未承認の設計項目のタスクはエラー。通れば実装を始められる | planner、フック |
+| `check-it.ps1` | 結合テスト項目をチェックする（承認済みの全詳細設計への対応） | planner、フック |
 | `check-complete.ps1` | 完了確認：全タスクの完了と統合の記録、レビュー、結合テスト項目、対応表、独自Lint・cppcheck の結果をまとめて確認する。`-Report` で結果を残し、`-Merge` で main に merge する | **人のみ**（`-Merge`） |
-| `schedule-tasks.ps1` | 実行順（ウェーブ）を決める。`-CreateWorktrees` で、チェックが通った計画からタスクごとの worktree を作る | planner（表示のみ）、人 |
+| `schedule-tasks.ps1` | 実行順（ウェーブ）を決める。`-CreateWorktrees` で、チェックが通った計画からタスクごとの worktree を作る（要確認のタスクを待つタスクは作らない） | planner、人 |
 | `integrate-tasks.ps1` | レビューで合格したタスクを統合ブランチに merge し、worktree を片付ける | **人のみ** |
 | `set-task-status.ps1` | タスクの状態を書き換える（保留にするときなど） | 人 |
 | `search-knowledge.ps1` | 案件と汎用の両方のナレッジから過去の指摘を検索する | planner、reviewer |
