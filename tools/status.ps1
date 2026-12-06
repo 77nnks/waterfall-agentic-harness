@@ -38,8 +38,9 @@ foreach ($f in $taskFiles) {
         $di = Get-DesignInfo (Join-Path $Root $dr)
         $dds = @($di.Sections | Where-Object { $_.Id -match '^DD-' })
         $approvedN = @($dds | Where-Object { $_.Approval -eq '承認済み' }).Count
-        $changedIds = @($dds | Where-Object { $_.Approval -eq '変更あり' } | ForEach-Object { $_.Id })
-        $pendingIds = @($dds | Where-Object { $_.Approval -eq '未承認' } | ForEach-Object { $_.Id })
+        $changedIds = @($di.Sections | Where-Object { $_.Id -and $_.Approval -eq '変更あり' } | ForEach-Object { $_.Id })
+        # 完了確認には、基本設計（BD-）を含むすべての項目の承認が要る
+        $pendingIds = @($di.Sections | Where-Object { $_.Id -and $_.Approval -eq '未承認' } | ForEach-Object { $_.Id })
         $designStatus = $(if ($dds.Count -gt 0 -and $approvedN -eq $dds.Count) { '承認済み' } elseif ($approvedN -gt 0) { "一部承認（$approvedN / $($dds.Count)）" } else { '未承認' })
         $uninvestigated = Get-UninvestigatedItems -Root $Root -DesignPath (Join-Path $Root $dr) -FilesPath (Join-Path $Root "tasks/$pid_-files.md")
     }

@@ -29,6 +29,8 @@ if (-not $Root) { $Root = Get-RepoRoot }
 $main = $Root
 $wl = @(& git -C $Root worktree list --porcelain 2>$null | Where-Object { $_ -like 'worktree *' })
 if ($wl.Count -gt 0) { $main = $wl[0].Substring(9).Trim() }
+$lock = Get-OrchestratorLock $main
+if ($lock) { Write-Output "エラー: まとめ役（プロセス $($lock.pid)）が動いています。まとめ役の実行中は、チャットで同じ案件を進めないでください（commit が衝突します）。"; exit 1 }
 $inWorktree = ([System.IO.Path]::GetFullPath($main).TrimEnd('\', '/') -ne [System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/'))
 
 if (-not $Project) {

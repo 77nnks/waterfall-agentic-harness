@@ -16,7 +16,7 @@
   統合（integrate-tasks.ps1）や保留（set-task-status.ps1）のときに tasks/metrics/<案件ID>.csv に集められ、
   tools/report-metrics.ps1 で合格率と再実行回数を集計できる。
 
-  合格しないまま3回に達したら、エスカレーション票を書いて止まるよう表示する。
+  最後に合格してから続けて3回不合格になったら（レビューの差し戻しを直すときも同じ）、エスカレーション票を書いて止まるよう表示する。
 
 .EXAMPLE
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-checks.ps1
@@ -67,8 +67,11 @@ Write-Utf8File $metricsFile ($m | ConvertTo-Json -Depth 5)
 Write-Output '---'
 foreach ($k in $results.Keys) { Write-Output ("{0}：{1}" -f $k, $results[$k]) }
 Write-Output ("試行 {0} 回目：{1}" -f $m.attempts, $(if ($ok) { '合格' } else { '不合格' }))
-if (-not $ok -and -not $m.passedAt -and $m.attempts -ge $Limit) {
-    Write-Output "合格しないまま $Limit 回に達しました。修正を止めて、templates/escalation.md の形式でエスカレーション票を tasks/escalations/<タスクID>.md に書き、報告してください。"
+# 回数は、最後に合格してから続けて不合格になった回数で数える（レビューの差し戻しを直すときも、また3回まで）
+$streak = 0
+foreach ($h in @($m.history)) { if ($h.ok) { $streak = 0 } else { $streak++ } }
+if (-not $ok -and $streak -ge $Limit) {
+    Write-Output "続けて $Limit 回、合格しませんでした。修正を止めて、templates/escalation.md の形式でエスカレーション票を tasks/escalations/<タスクID>.md に書き、報告してください。"
 }
 if ($ok) { exit 0 }
 exit 1

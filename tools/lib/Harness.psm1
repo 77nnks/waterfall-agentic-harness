@@ -299,6 +299,9 @@ function Get-DesignInfo {
     foreach ($m in [regex]::Matches($text, '<meta\s+name\s*=\s*"([^"]+)"\s+content\s*=\s*"([^"]*)"')) { $meta[$m.Groups[1].Value] = $m.Groups[2].Value }
     $lines = Get-TextLines $text
     $sections = @()
+    # 項目ごとの承認（approve-design.ps1）を使った設計書では、meta の status は項目の承認に使わない
+    #   （全部を承認したあとで足した項目が、承認なしで「承認済み」になるのを防ぐ）
+    $perItem = ($text -match '<section\b[^>]*\bdata-approved\s*=')
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $m = [regex]::Match($lines[$i], '<section\b([^>]*)>')
         if (-not $m.Success) { continue }
@@ -322,7 +325,7 @@ function Get-DesignInfo {
         }
         $hash = Get-TextHash ($body -join "`n")
         $approval = '未承認'
-        if ($itemStatus -eq '承認済み' -or $meta['status'] -eq '承認済み') {
+        if ($itemStatus -eq '承認済み' -or ($meta['status'] -eq '承認済み' -and -not $perItem)) {
             $approval = $(if ($approvedHash -and $approvedHash -ne $hash) { '変更あり' } else { '承認済み' })
         }
         $sections += [pscustomobject]@{ Id = $id; From = $fromIds; Heading = $heading; Line = $i + 1; ItemStatus = $itemStatus; ApprovedHash = $approvedHash; Hash = $hash; Approval = $approval }
@@ -392,6 +395,29 @@ function Get-UninvestigatedItems {
         if ($text -notmatch ('(?<![\w-])' + [regex]::Escape($s.Id) + '(?![\w])')) { $out += $s.Id }
     }
     return ,$out
+}
+
+function Get-OrchestratorLock {
+    # まとめ役（run-project.ps1）が動いていれば、その情報を返す（.harness/run-project.lock。プロセスが終わっていれば $null）
+    param([Parameter(Mandatory)][string]$Root)
+    $f = Join-Path $Root '.harness/run-project.lock'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try { $l = (Read-Utf8File $f) | ConvertFrom-Json } catch { return $null }
+    $p = Get-Process -Id ([int]$l.pid) -ErrorAction SilentlyContinue
+    if (-not $p) { return $null }
+    # 開始時刻が違えば、同じ番号の別のプロセス（JSON の読み込みで日時に変わることがあるので、日時として比べる）
+    try { if ([Math]::Abs(($p.StartTime.ToUniversalTime() - ([datetime]$l.started).ToUniversalTime()).TotalSeconds) -gt 2) { return $null } } catch { return $null }
+    return $l
+}
+
+function Set-OrchestratorLock {
+    param([Parameter(Mandatory)][string]$Root, [switch]$Clear)
+    $f = Join-Path $Root '.harness/run-project.lock'
+    if ($Clear) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }; return }
+    $me = Get-Process -Id $PID
+    $started = ''
+    try { $started = $me.StartTime.ToString('o') } catch { }
+    Write-Utf8File $f (([pscustomobject]@{ pid = $PID; started = $started; time = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss') }) | ConvertTo-Json)
 }
 
 function Get-TextHash {

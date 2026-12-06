@@ -13,6 +13,7 @@
     3. 計画       : tools/check-tasks.ps1 が通らなければ planner にタスク分解させる（2回まで）
     4. 結合テスト : 結合テスト項目が作成済みでなければ planner に作らせる（2回まで。通らなくても実装は進める）
   エージェントへの依頼は、チャットと同じ .github/prompts/<工程>.prompt.md の文面を使う（チャットでも自動でも同じ指示になる）。
+  実行中は .harness/run-project.lock を置き、同じ案件でまとめ役を二重に動かしたり、チャットの save-step.ps1 で commit したりするのを止める。
   仕様が出そろう前でも、承認済みの設計項目から進められる（設計項目ごとの承認：tools/approve-design.ps1）。
     5. 実装と統合 : 次をタスクがなくなるまで繰り返す
          - tools/schedule-tasks.ps1 -CreateWorktrees で、実行できるタスクの worktree を作る
@@ -69,6 +70,8 @@ function Write-Step { param([string]$Text) Write-Output ''; Write-Output "■ $T
 
 # ---------------------------------------------------------------- 前提の確認
 if (-not $projectId) { Write-Output "エラー: $tasksRel の frontmatter に project がありません。"; exit 1 }
+$running = Get-OrchestratorLock $Root
+if ($running) { Write-Output "エラー: まとめ役がすでに動いています（プロセス $($running.pid)、$($running.time) 開始）。終わってから実行してください。"; exit 1 }
 if ((Get-CurrentBranch $Root) -ne $release) { Write-Output "エラー: 統合ブランチ $release で実行してください。"; exit 1 }
 if (-not $designRel -or -not (Test-Path -LiteralPath (Join-Path $Root $designRel))) { Write-Output "エラー: 設計書 $designRel がありません。"; exit 1 }
 $approvedCount = @((Get-DesignInfo (Join-Path $Root $designRel)).Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -eq '承認済み' }).Count
@@ -77,6 +80,7 @@ $dirty = @(& git -C $Root status --porcelain --untracked-files=no)
 if ($dirty.Count -gt 0) { Write-Output 'エラー: commit していない変更があります。commit してから実行してください。'; exit 1 }
 $systems = Get-SystemRoots $Root
 if ($systems.Count -eq 0) { Write-Output 'エラー: 既存システムのソースの場所が登録されていません。tools/add-system.ps1 -Name <システム名> -Path <フォルダ> で登録してください。'; exit 1 }
+Set-OrchestratorLock $Root
 
 # ---------------------------------------------------------------- エージェントの呼び出し
 $config = Get-HarnessConfig $Root
@@ -105,8 +109,6 @@ elseif ($ext -eq '.cmd' -or $ext -eq '.bat') { $launcher = @{ Exe = $env:ComSpec
 else { $launcher = @{ Exe = $exePath; Pre = @() } }
 # Copilot CLI が非対話でもリポジトリの agents / skills を読むようにする
 $env:GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS = 'true'
-# 依頼の最後の tools/save-step.ps1 は、まとめ役から動いているときは何もしない（記録と commit はまとめ役が行う）
-$env:HARNESS_ORCHESTRATED = '1'
 
 function ConvertTo-ArgString {
     param([string[]]$Items)
@@ -175,6 +177,9 @@ function Start-AgentBatch {
 function Start-AgentGroup {
     param([object[]]$Jobs)
     $running = @()
+    # 依頼の最後の tools/save-step.ps1 は、まとめ役から動いているときは何もしない（記録と commit はまとめ役が行う）
+    #   エージェントのプロセスにだけ渡す（このシェルに残さない）
+    $env:HARNESS_ORCHESTRATED = '1'
     foreach ($j in $Jobs) {
         $items = @()
         foreach ($a in $agentArgs) { $items += (($a -replace '\{prompt\}', $j.Prompt) -replace '\{agent\}', $j.Agent) }
@@ -187,6 +192,7 @@ function Start-AgentGroup {
         $script:agentCalls++
         Write-Host ("  起動: {0} {1}（{2}）" -f $j.Agent, $j.Task, $j.Step)
     }
+    Remove-Item Env:HARNESS_ORCHESTRATED -ErrorAction SilentlyContinue
     $deadline = (Get-Date).AddMinutes($timeoutMinutes)
     foreach ($r in $running) {
         $left = [int][Math]::Max(1000, ($deadline - (Get-Date)).TotalMilliseconds)
@@ -285,7 +291,8 @@ Write-Step '設計の承認と変更'
 $designFull = Join-Path $Root $designRel
 foreach ($l in @(& (Join-Path $PSScriptRoot 'sync-design.ps1') -Path $Path -Root $Root -Mark)) { Write-Output "  $l" }
 $dinfo0 = Get-DesignInfo $designFull
-$apMap = @{}; foreach ($s in $dinfo0.Sections) { if ($s.Id) { $apMap[$s.Id] = $s.Approval } }
+# 見直しに進めるのは、人が承認し直した（承認の記録がある）項目だけ
+$apMap = @{}; foreach ($s in $dinfo0.Sections) { if ($s.Id) { $apMap[$s.Id] = $(if ($s.Approval -eq '承認済み' -and $s.ApprovedHash) { '承認済み' } else { '未' }) } }
 $pendingItems = @($dinfo0.Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -ne '承認済み' } | ForEach-Object { "$($_.Id)（$($_.Approval)）" })
 Write-Output ("  承認済みの詳細設計：{0} 件{1}" -f $approvedCount, $(if ($pendingItems.Count -gt 0) { "。まだ進めない項目：$($pendingItems -join ', ')" } else { '' }))
 $review = @((Get-TaskList $Path).Tasks | Where-Object { $_.Status -eq '要確認' })
@@ -296,6 +303,9 @@ if ($ready.Count -gt 0) {
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId の設計の変更を見直す"
 }
 $stillReview = @((Get-TaskList $Path).Tasks | Where-Object { $_.Status -eq '要確認' } | ForEach-Object { $_.Id })
+# 見直しを終えたタスクは、新しい受け入れ条件でレビューし直すので、差し戻しの回数を数え直す
+foreach ($t in $review) { if ($stillReview -notcontains $t.Id) { $state["$projectId/$($t.Id)"] = 0 } }
+if ($review.Count -gt 0) { Save-State }
 if ($stillReview.Count -gt 0) { Write-Output "  要確認のまま（人が設計項目を承認し直すか、見直す）：$($stillReview -join ', ')" }
 
 # ---------------------------------------------------------------- 1. 影響調査
@@ -427,7 +437,18 @@ for ($round = 1; $round -le 100; $round++) {
 
     Write-Step '統合'
     Save-Changes @($csvRel) "[TASKS] $projectId のエージェント呼び出しを記録する"
-    & (Join-Path $PSScriptRoot 'integrate-tasks.ps1') -Path $Path -Root $Root | ForEach-Object { Write-Output "  $_" }
+    $intOut = @(& (Join-Path $PSScriptRoot 'integrate-tasks.ps1') -Path $Path -Root $Root)
+    foreach ($l in $intOut) { Write-Output "  $l" }
+    # 合格したのに競合で統合できなかったタスクは、保留にして人に渡す（そのままだと毎回同じところで止まる）
+    foreach ($l in $intOut) {
+        $cm = [regex]::Match([string]$l, '^競合: (T-\d+)')
+        if ($cm.Success) { Set-Hold $cm.Groups[1].Value "統合ブランチに merge すると競合する。task/$($cm.Groups[1].Value) に $release を取り込んで直し、-Retry $($cm.Groups[1].Value) で再開する" }
+    }
+    # 競合したタスクより後ろのタスクは、次のウェーブで統合する
+    if (@($intOut | Where-Object { $_ -match '^競合: ' }).Count -gt 0) {
+        $more = @(& (Join-Path $PSScriptRoot 'integrate-tasks.ps1') -Path $Path -Root $Root)
+        foreach ($l in $more) { Write-Output "  $l" }
+    }
     $afterStatuses = (@((Get-TaskList $Path).Tasks | ForEach-Object { "$($_.Id)=$($_.Status)" }) -join ',')
     $left = @((Get-TaskList $Path).Tasks | Where-Object { $_.Status -eq '未着手' -or $_.Status -eq '実装中' })
     if ($left.Count -eq 0 -or $afterStatuses -eq $beforeStatuses) { break }
@@ -451,10 +472,11 @@ if ($complete) {
     $holds = @($final | Where-Object { $_.Status -eq '保留' } | ForEach-Object { $_.Id })
     $revs = @($final | Where-Object { $_.Status -eq '要確認' } | ForEach-Object { $_.Id })
     if ($revs.Count -gt 0) { Write-Output "  - 要確認のタスク（$($revs -join ', ')）：設計項目が変わっている。人が tools/approve-design.ps1 で承認し直してから、このスクリプトをもう一度実行する（planner が見直す）" }
-    $pend = @((Get-DesignInfo $designFull).Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -ne '承認済み' } | ForEach-Object { $_.Id })
+    $pend = @((Get-DesignInfo $designFull).Sections | Where-Object { $_.Id -and $_.Approval -ne '承認済み' } | ForEach-Object { $_.Id })
     if ($pend.Count -gt 0) { Write-Output "  - 未承認の設計項目（$($pend -join ', ')）：承認したら、このスクリプトをもう一度実行する（その項目から続きを進める）" }
     if ($holds.Count -gt 0) { Write-Output "  - 保留のタスク（$($holds -join ', ')）のエスカレーション票 tasks/escalations/ を読み、分け直すか引き取る。直したら、このスクリプトをもう一度実行する" }
     Write-Output '  - 上の完了確認で × の項目を確認する'
 }
+Set-OrchestratorLock $Root -Clear
 if ($complete) { exit 0 }
 exit 2

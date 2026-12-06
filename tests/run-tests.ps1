@@ -478,11 +478,21 @@ try {
     Assert ($r.Code -eq 1 -and $r.Out -match '試行 1 回目：不合格') 'run-checks が試行を記録する（不合格）' ($r.Out + $r.Err)
     Assert ($r.Out -match 'cppcheck を実行できません') '必須の静的解析ツールがなければ、その旨を表示する' $r.Out
     Assert ($r.Out -notmatch 'ビルド') 'ビルドは行わない' $r.Out
+    $r = Invoke-Script (Join-Path $wt3 'tools/run-checks.ps1') -WorkDir $wt3
+    Assert ($r.Out -notmatch '続けて 3 回') '不合格が2回までなら、止めるよう表示しない' $r.Out
+    $r = Invoke-Script (Join-Path $wt3 'tools/run-checks.ps1') -WorkDir $wt3
+    Assert ($r.Out -match '続けて 3 回、合格しませんでした') '続けて3回不合格なら、エスカレーション票を書いて止まるよう表示する' $r.Out
+    $mjp = Join-Path $wt3 '.harness/metrics.json'
+    $mj3 = (Read-Utf8File $mjp) | ConvertFrom-Json
+    $mj3.history = @([pscustomobject]@{ n = 0; ok = $true }) + @($mj3.history | Select-Object -Last 1)
+    Write-Utf8File $mjp ($mj3 | ConvertTo-Json -Depth 5)
+    $r = Invoke-Script (Join-Path $wt3 'tools/run-checks.ps1') -WorkDir $wt3
+    Assert ($r.Out -notmatch '続けて 3 回') '合格したあとは、また3回まで数え直す（差し戻しの修正）' $r.Out
     $r = Invoke-Script (Join-Path $tools 'set-task-status.ps1') @('-Path', 'tasks/P-SAMPLE.md', '-Task', 'T-003', '-Status', '保留') -WorkDir $work
     $st = @{}; foreach ($t in (Get-TaskList (Join-Path $work 'tasks/P-SAMPLE.md')).Tasks) { $st[$t.Id] = $t.Status }
     Assert ($r.Code -eq 0 -and $st['T-003'] -eq '保留') '状態を手で「保留」にできる' ($r.Out + $r.Err)
     $csvPath = Join-Path $work 'tasks/metrics/P-SAMPLE.csv'
-    Assert ((Test-Path $csvPath) -and ((Read-Utf8File $csvPath) -match 'T-003,保留,1,,false')) '保留にすると試行の記録が tasks/metrics に集まる'
+    Assert ((Test-Path $csvPath) -and ((Read-Utf8File $csvPath) -match 'T-003,保留,4,,false')) '保留にすると試行の記録が tasks/metrics に集まる'
     Assert (@(& git -C $work status --porcelain -- tasks/metrics).Count -eq 0) '試行の記録が commit されている'
     $r = Invoke-Script (Join-Path $tools 'set-task-status.ps1') @('-Path', 'tasks/P-SAMPLE.md', '-Task', 'T-003', '-Status', '途中') -WorkDir $work
     Assert ($r.Code -eq 1) '決められた値以外の状態にはできない' $r.Out
@@ -822,6 +832,41 @@ try {
     $acsv = Read-Utf8File (Join-Path $pr 'tasks/metrics/P-DIR-agents.csv')
     Assert ($r.Code -eq 0 -and $acsv -match ',P-DIR,planner,plan,,,plan@[0-9a-f]{12},[^,]*,[0-9a-f]+,chat') 'チャットの依頼の最後に、依頼の版・モデル・ハーネスの版を記録する' ($r.Out + $acsv)
     Assert ((@(& git -C $pr log --format=%s -1) -join '') -eq '[TASKS] P-DIR のタスク分解（チャット）' -and @(& git -C $pr status --porcelain -- tasks).Count -eq 0) 'その工程の成果を決まった件名で commit する' ($r.Out + $r.Err)
+
+    # 総点検：承認の抜け穴、古いレビュー結果、同時実行
+    Invoke-Script (Join-Path $pr 'tools/approve-design.ps1') @('-Path', 'docs/design/P-DIR.html', '-All') -WorkDir $pr | Out-Null
+    Write-Utf8File $pdp ((Read-Utf8File $pdp) -replace '</body>', "<section id=`"DD-003`" data-from=`"BD-001`">`n<h2>DD-003 あとから足した項目</h2>`n<p>あとから足す。</p>`n</section>`n`n</body>")
+    $ap = Get-DesignApprovals $pdp
+    Assert ($ap['DD-003'].Approval -eq '未承認' -and $ap['DD-002'].Approval -eq '承認済み') '全部を承認したあとで足した項目は、承認しないと未承認のまま' $ap['DD-003'].Approval
+    Invoke-Git $pr checkout -- docs/design/P-DIR.html
+    $legacyPath = Join-Path $pr 'docs/design/legacy.html'
+    Write-Utf8File $legacyPath "<!DOCTYPE html>`n<html><head>`n<meta name=`"project`" content=`"P-OLD`">`n<meta name=`"status`" content=`"承認済み`">`n</head><body>`n<section id=`"BD-101`">`n<h2>BD-101 古い</h2>`n<p>a</p>`n</section>`n<section id=`"DD-101`" data-from=`"BD-101`">`n<h2>DD-101 古い1</h2>`n<p>b</p>`n</section>`n<section id=`"DD-102`" data-from=`"BD-101`">`n<h2>DD-102 古い2</h2>`n<p>c</p>`n</section>`n</body></html>`n"
+    $r = Invoke-Script (Join-Path $pr 'tools/approve-design.ps1') @('-Path', 'docs/design/legacy.html', '-Items', 'DD-101', '-NoCommit') -WorkDir $pr
+    $ap = Get-DesignApprovals $legacyPath
+    Assert ($r.Out -match '項目ごとの承認に移します' -and $ap['DD-102'].Approval -eq '承認済み' -and $ap['DD-102'].ApprovedHash -and $ap['BD-101'].ApprovedHash) '設計書全体だけの承認から移すときは、承認済みだった項目もそのまま記録する' ($r.Out + $r.Err)
+    Remove-Item $legacyPath
+    # 要確認にしたとき、完了していないタスクの古いレビュー結果は消し、完了したタスクのものは残す
+    Write-Utf8File $ptf ($taskHead + $t1 + ($t2 -replace 'T-002 呼び出し元', 'T-002 呼び出し元' -replace '- 状態: 未着手', '- 状態: 完了'))
+    New-Item -ItemType Directory -Path (Join-Path $pr 'tasks/reviews') -Force | Out-Null
+    foreach ($id in 'T-001', 'T-002') { Write-Utf8File (Join-Path $pr "tasks/reviews/$id.md") "---`ntask: $id`n判定: 合格`n---`n" }
+    Invoke-Git $pr add -A
+    Invoke-Git $pr commit -q -m '[TASKS] テストの準備' --no-verify
+    Invoke-Script (Join-Path $pr 'tools/sync-design.ps1') @('-Path', 'tasks/P-DIR.md', '-Mark') -WorkDir $pr | Out-Null
+    Write-Utf8File $pdp ((Read-Utf8File $pdp) -replace '(<h2>DD-001[^<]*</h2>)', "`$1`n<p>さらに変える。</p>" -replace '(<h2>DD-002[^<]*</h2>)', "`$1`n<p>こちらも変える。</p>")
+    Invoke-Git $pr add -A
+    Invoke-Git $pr commit -q -m '[DOCS] 設計を変える'
+    $r = Invoke-Script (Join-Path $pr 'tools/sync-design.ps1') @('-Path', 'tasks/P-DIR.md', '-Mark') -WorkDir $pr
+    Assert ((-not (Test-Path (Join-Path $pr 'tasks/reviews/T-001.md'))) -and (Test-Path (Join-Path $pr 'tasks/reviews/T-002.md'))) '要確認にしたとき、完了していないタスクの古いレビュー結果は消し、完了したタスクのものは残す' $r.Out
+    # まとめ役の実行中は、二重の実行とチャットの commit を止める
+    $me = Get-Process -Id $PID
+    Write-Utf8File (Join-Path $pr '.harness/run-project.lock') (([pscustomobject]@{ pid = $PID; started = $me.StartTime.ToString('o'); time = 'test' }) | ConvertTo-Json)
+    $r = Invoke-Script (Join-Path $pr 'tools/save-step.ps1') @('-Project', 'P-DIR', '-Step', 'plan') -WorkDir $pr
+    Assert ($r.Code -eq 1 -and $r.Out -match 'まとめ役') 'まとめ役の実行中は、チャットの記録と commit を止める' $r.Out
+    $r = Invoke-Script (Join-Path $pr 'tools/run-project.ps1') @('-Path', 'tasks/P-DIR.md') -WorkDir $pr
+    Assert ($r.Code -eq 1 -and $r.Out -match 'すでに動いています') 'まとめ役を二重に動かさない' $r.Out
+    Write-Utf8File (Join-Path $pr '.harness/run-project.lock') (([pscustomobject]@{ pid = 999999; started = 'x'; time = 'test' }) | ConvertTo-Json)
+    Assert ($null -eq (Get-OrchestratorLock $pr)) '終わったまとめ役の印は無視する'
+    Remove-Item (Join-Path $pr '.harness/run-project.lock')
 
     # ------------------------------------------------------------ 実機での確認用の試し（samples/trial）
     Write-Output 'start-trial'

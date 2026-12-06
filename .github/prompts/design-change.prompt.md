@@ -13,6 +13,7 @@ agent: planner
    - 完了していないタスクは、受け入れ条件・修正するファイルを直す
    - 完了したタスクにさらに修正が必要なら、元のタスクは直さず、変更への対応のタスクを新しく追加する（設計項目は同じID）
    - 変更の影響がないタスクは、そのままにする
-4. tools/check-tasks.ps1 -Path tasks/${input:project}.md がエラーなしで通るまで直す
+   - 変わった設計項目の結合テスト項目（tasks/${input:project}-it.md）も、設計に合わせて直す
+4. tools/check-tasks.ps1 -Path tasks/${input:project}.md と tools/check-it.ps1 -Path tasks/${input:project}-it.md がエラーなしで通るまで直す
 5. 見直したタスクを tools/sync-design.ps1 -Path tasks/${input:project}.md -Confirm <タスクID,…> で元の状態に戻し、続けて -Mark で新しいタスクの設計の内容を記録する
 6. tools/save-step.ps1 -Project ${input:project} -Step design-change を実行し、見直した内容を報告する

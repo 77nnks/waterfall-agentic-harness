@@ -35,6 +35,13 @@ if ($LASTEXITCODE -ne 0) { foreach ($l in $chk) { Write-Output $l }; Write-Outpu
 $info = Get-DesignInfo $full
 $ids = @($info.Sections | Where-Object { $_.Id } | ForEach-Object { $_.Id })
 $target = $(if ($All) { $ids } else { $Items })
+# 設計書全体だけを承認していた（meta の status だけで、項目の承認の記録がない）設計書は、項目ごとの承認に移す。
+#   そのままだと、1項目を承認した時点で、ほかの項目が未承認の扱いに変わってしまうため、承認済みだった項目もいまの内容で記録する
+$legacy = ($info.Status -eq '承認済み' -and -not @($info.Sections | Where-Object { $_.ApprovedHash }).Count)
+if ($legacy -and -not $All) {
+    $target = $ids
+    Write-Output '設計書全体の承認（meta の status）を、項目ごとの承認に移します。すべての項目を、いまの内容で承認済みとして記録します。'
+}
 $unknown = @($target | Where-Object { $ids -notcontains $_ })
 if ($unknown.Count -gt 0) { Write-Output "エラー: 設計書にない設計項目です：$($unknown -join ', ')"; exit 1 }
 
