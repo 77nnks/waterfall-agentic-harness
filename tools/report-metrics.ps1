@@ -1,12 +1,12 @@
 ﻿<#
 .SYNOPSIS
-  測定の記録（tasks/metrics/*.csv）から、機械チェックの合格率と再実行回数を集計する。
+  測定の記録（tasks/metrics/*.csv）から、チェック（独自Lint・ソースの形式）の注意がなくなるまでの回数を集計する（参考の数字。作業は止めない）。
 
 .DESCRIPTION
   各タスクの最後の記録を使う。
-    合格率         : 上限（既定3回）以内に機械チェックに合格したタスクの割合
-    一発合格率     : 1回目で合格したタスクの割合
-    平均再実行回数 : 合格したタスクの、合格までの再実行回数（試行回数 - 1）の平均
+    注意なし率     : 3回以内のチェックで注意がなくなったタスクの割合
+    一発で注意なし : 1回目で注意がなかったタスクの割合
+    平均再実行回数 : 注意がなくなるまでの再実行回数（実行回数 - 1）の平均
     保留           : 合格しないまま保留になったタスクの数
   モデルや Skill、instructions を変えた前後でこの数字を比べ、変更で安定したかを判断する。
 
@@ -95,8 +95,8 @@ if ($AsJson) {
     exit 0
 }
 Write-Output ("対象：{0}（{1} タスク）" -f $(if ($Project) { $Project } else { 'すべての案件' }), $n)
-Write-Output ("合格率（{0}回以内）：{1}%" -f $Limit, $summary.passRate)
-Write-Output ("一発合格率：{0}%" -f $summary.firstTryRate)
+Write-Output ("注意なし率（{0}回以内）：{1}%" -f $Limit, $summary.passRate)
+Write-Output ("一発で注意なし：{0}%" -f $summary.firstTryRate)
 Write-Output ("平均再実行回数：{0} 回" -f $summary.averageReruns)
 Write-Output ("保留：{0} タスク" -f $summary.held)
 if ($agentText) { Write-Output $agentText }

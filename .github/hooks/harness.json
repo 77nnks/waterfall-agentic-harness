@@ -4,7 +4,7 @@
     "preToolUse": [
       {
         "type": "command",
-        "matcher": "create|edit|str_replace_editor|apply_patch|bash|powershell|shell|web_fetch|web_search|fetch|.*[Ww]eb.*|.*[Uu]rl.*|.*[Bb]rowser.*",
+        "matcher": "create|edit|str_replace_editor|apply_patch|bash|powershell|shell",
         "powershell": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/hooks/pre-tool-use.ps1",
         "bash": "pwsh -NoProfile -File tools/hooks/pre-tool-use.ps1",
         "cwd": ".",

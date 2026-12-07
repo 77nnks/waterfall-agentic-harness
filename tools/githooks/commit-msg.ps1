@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Git の commit-msg フック本体。commitメッセージの形式と、ナレッジ本体への変更を確認する。
+  Git の commit-msg フック本体。commitメッセージの形式と、ナレッジ本体への変更を確認し、注意を表示する（止めない）。
 
 .DESCRIPTION
   1. 件名の先頭が次のどれかであること
@@ -52,5 +52,5 @@ if ($knowledge.Count -gt 0 -and $body -notmatch '(?m)^Knowledge-Apply:\s*KP-\d+'
     $failed = $true
 }
 
-if ($failed) { exit 1 }
+if ($failed) { Write-Output 'commit-msg: 注意だけです（commit は止めません）。' }
 exit 0

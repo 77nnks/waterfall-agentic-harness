@@ -37,12 +37,12 @@ hooks:
 
 ## commit と外部への通信
 
-- commit やブランチの操作（`git commit`、`git checkout` など）を直接しない（フックで強制される）。書いたファイルは、依頼の最後の `tools/save-step.ps1` が決まった件名で commit する（まとめ役から動いているときは、まとめ役が commit する）
+- commit やブランチの操作（`git commit`、`git checkout` など）を直接しない。書いたファイルは、依頼の最後の `tools/save-step.ps1` が決まった件名で commit する（まとめ役から動いているときは、まとめ役が commit する）
 
 ## 承認済みの設計項目だけを扱う
 
 設計項目は、項目ごとに人が承認します（`tools/approve-design.ps1`）。影響調査・タスク分解・結合テスト項目は、承認済みの項目だけを対象にします（`tools/check-design.ps1 -Path <設計書> -AsJson` の items の approval で確かめる）。未承認の項目と、承認後に中身が変わった項目（変更あり）は扱いません。設計書は編集しません。
-- 外部への通信（Web へのアクセス、`curl`、`git push` など）はしない。客先のソースを外に出さないため（フックで強制される）
+- 客先のソースを外に出さない（Web に貼り付けない、外部に送らない）
 
 ## 編集してよいファイル
 

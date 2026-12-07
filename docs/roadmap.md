@@ -158,6 +158,19 @@
 | 基本設計（BD-）が未承認でも、次にすることが「完了確認」になる | 状況の表示でも、すべての項目の承認を見る | `status.ps1` |
 | 設計が変わっても、結合テスト項目が見直されない | 設計の変更の見直しに、結合テスト項目も含める | `design-change.prompt.md` |
 
+## 第2.16段階（済）：最小構成への見直し
+
+実際に使ってみて、チェックを重ねて止める作りは、セットアップの段階で止まりやすく（cppcheck の PATH、EC と UI の構成）、アクシデントや急な仕様変更にも弱いことが分かったため、最小限に作り直した。見直し前の版はブランチ `archive/v1-full` に残している。
+
+| 見直したこと | 置き場所 |
+|---|---|
+| 静的解析（cppcheck）をハーネスから外す（既存の仕組みで別に実行する） | `run-checks.ps1`、`check-complete.ps1`、`integrate-tasks.ps1`、`doctor.ps1` |
+| チェックはすべて注意だけにして止めない（run-checks、copy-sources、タスク定義、承認前の書き方、commit メッセージ、診断） | 各スクリプト、Git のフック |
+| フックで止めるのは、元のソースを守るものと担当の範囲を守るものだけ。Web・git の操作・スクリプトの実行などは止めない。NGワードの commit だけは Git のフックで止める | `tools/hooks/pre-tool-use.ps1`、`tools/githooks/pre-commit.ps1` |
+| セットアップは設定ファイル1つ。既存システムは EC・UI のように場所も言語も別々に書ける。足りないものは注意だけ | `.harness/config.json`、`templates/harness-config.json`、`add-system.ps1 -Lang` |
+| まとめ役は残すが、注意では止まらず最後まで進める。未承認の設計項目のタスクは始めない（設計の承認は人のゲート） | `run-project.ps1`、`schedule-tasks.ps1` |
+| 完了確認は表示が中心。×（未完了）と △（参考の注意）を見て、人の判断で merge する | `check-complete.ps1` |
+
 ## 第3段階：運用と測定
 
 - 基準タスクを決め、`report-metrics.ps1` で合格率と再実行の回数を比べる運用を始める

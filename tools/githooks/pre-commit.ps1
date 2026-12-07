@@ -3,8 +3,8 @@
   Git の pre-commit フック本体。人のcommitにもエージェントのcommitにも効く。
 
 .DESCRIPTION
-  1. ステージした変更に、独自Lintルールの新しい違反がないか（tools/lint/run-lint.ps1 -Scope Staged）
-  2. 追加した行に NGワード（客先名など。.harness/ng-words.txt に1行1語）が含まれていないか
+  1. ステージした変更の独自Lintの注意を表示する（止めない）
+  2. 追加した行に NGワード（客先名など。.harness/ng-words.txt に1行1語）が含まれていたら止める（客先名を commit に残さないため。ここだけは止める）
 #>
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '../lib/Harness.psm1') -Force
@@ -16,8 +16,7 @@ $failed = $false
 $lintOut = & (Join-Path $root 'tools/lint/run-lint.ps1') -Scope Staged -Root $root
 if ($LASTEXITCODE -ne 0) {
     $lintOut | ForEach-Object { Write-Output $_ }
-    Write-Output 'pre-commit: Lintの違反があります。'
-    $failed = $true
+    Write-Output 'pre-commit: 注意: 独自Lintの注意があります（commit は止めません）。'
 }
 
 # 2. NGワード

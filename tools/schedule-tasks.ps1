@@ -40,15 +40,22 @@ Import-Module (Join-Path $PSScriptRoot 'lib/Harness.psm1') -Force
 if (-not $Root) { $Root = Get-RepoRoot (Split-Path -Parent ([System.IO.Path]::GetFullPath($Path))) }
 
 # 事前チェック
+# 事前チェック（注意だけ。止めない）。ただし、未承認の設計項目のタスクは始めない（設計の承認は人のゲート）
 $checkOut = & (Join-Path $PSScriptRoot 'check-tasks.ps1') -Path $Path -Root $Root
-if ($LASTEXITCODE -ne 0) {
-    $checkOut | ForEach-Object { Write-Output $_ }
-    Write-Output 'タスク定義にエラーがあるため、実行順を決められません。'
-    exit 1
+if ($LASTEXITCODE -ne 0 -and -not $AsJson) {
+    $checkOut | Where-Object { $_ -match '^エラー' } | Select-Object -First 10 | ForEach-Object { Write-Output ("注意: " + ($_ -replace '^エラー:\s*', '')) }
 }
 
 $parsed = Get-TaskList $Path
-$tasks = $parsed.Tasks
+$approvals = @{}
+if ($parsed.Meta['design'] -and (Test-Path -LiteralPath (Join-Path $Root $parsed.Meta['design']))) { $approvals = Get-DesignApprovals (Join-Path $Root $parsed.Meta['design']) }
+$tasks = @()
+foreach ($t in $parsed.Tasks) {
+    $na = @($t.DesignIds | Where-Object { $approvals.ContainsKey($_) -and $approvals[$_].Approval -ne '承認済み' })
+    if ($t.Status -eq '未着手' -and $na.Count -gt 0) { if (-not $AsJson) { Write-Output "注意: $($t.Id) は設計項目 $($na -join ', ') が未承認のため、まだ始めません" }; continue }
+    if (@($t.Files).Count -eq 0 -and $t.Status -eq '未着手') { if (-not $AsJson) { Write-Output "注意: $($t.Id) は修正するファイルがないため、始めません" }; continue }
+    $tasks += $t
+}
 $byId = @{}
 foreach ($t in $tasks) { $byId[$t.Id] = $t }
 

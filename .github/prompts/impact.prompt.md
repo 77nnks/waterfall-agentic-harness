@@ -11,5 +11,5 @@ agent: planner
 3. 既存システムのソース（.harness/config.json の systems。読むだけで編集しない）から、対象の設計項目で修正が必要なファイルと影響を受けるファイルを調べ、tasks/${input:project}-files.md に追記する（形式は templates/target-files.md、ファイルは「システム名/元の相対パス」）
    - 直さないが調べたファイルは「調べたが対象外にしたもの」、他チームの範囲は「他チームへの依頼」に書く
    - 対象の設計項目は、表かこれらの節のどこかに必ずIDを書く
-4. tools/copy-sources.ps1 -Path tasks/${input:project}-files.md を実行し、エラーがなくなるまで一覧を直す
+4. tools/copy-sources.ps1 -Path tasks/${input:project}-files.md を実行し、出た注意のうち一覧の誤りを直す（範囲外・未承認の注意は、意図どおりならそのままでよい）
 5. tools/save-step.ps1 -Project ${input:project} -Step impact を実行する

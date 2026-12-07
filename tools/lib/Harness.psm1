@@ -672,13 +672,26 @@ function Limit-ToBeforeAfter {
 
 function Get-SystemRoots {
     # 既存システムのソースの場所（.harness/config.json の systems。キー：システム名、値：フォルダ）
+    #   値は "フォルダ" か { "path": "フォルダ", "lang": "cpp" }（EC と UI のように、場所も言語も違うシステムを並べて書ける）
     param([Parameter(Mandatory)][string]$Root)
     $roots = [ordered]@{}
+    foreach ($s in (Get-SystemList $Root)) { $roots[$s.Name] = $s.Path }
+    return $roots
+}
+
+function Get-SystemList {
+    # 既存システムの一覧（Name、Path、Lang）。Lang は書いていなければ空
+    param([Parameter(Mandatory)][string]$Root)
+    $list = @()
     $config = Get-HarnessConfig $Root
     if ($config.systems) {
-        foreach ($p in $config.systems.PSObject.Properties) { $roots[$p.Name] = [string]$p.Value }
+        foreach ($p in $config.systems.PSObject.Properties) {
+            $v = $p.Value
+            if ($v -is [string]) { $list += [pscustomobject]@{ Name = $p.Name; Path = $v; Lang = '' } }
+            elseif ($v.path) { $list += [pscustomobject]@{ Name = $p.Name; Path = [string]$v.path; Lang = [string]$v.lang } }
+        }
     }
-    return $roots
+    return ,$list
 }
 
 function Get-TeamScope {

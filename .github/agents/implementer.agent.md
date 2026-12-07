@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: tasks/ に定義された1タスクを実装し、独自Lintと静的解析（cppcheck）を通す。
+description: tasks/ に定義された1タスクを実装し、独自Lintとソースの形式の注意を確かめる。
 tools: ['read', 'search', 'edit', 'execute']
 skills: ['check-and-retry']
 # 実装モデル（軽量・低コスト）
@@ -18,14 +18,14 @@ model: 'gpt-6-luna'
 
 1. 担当するタスクを `tasks/` から読む。読むのは担当タスクだけ
 2. 「修正するファイル」に書かれたファイル（`02_変更後/` の下）だけを修正する。`01_変更前/` は元のファイルで、修正しない。呼び出し元や宣言を確かめるときは、既存システムのソース全体（`.harness/config.json` の `systems`）を読む（読むだけ）
-3. `check-and-retry` Skill の手順で、`tools/run-checks.ps1` を実行する（独自Lint・静的解析・ソースの形式をまとめて行い、回数を記録する）
-4. 不合格なら修正して再実行する。**再実行は3回まで**
-5. 合格したら、タスクIDを付けてcommitする
+3. `check-and-retry` Skill の手順で、`tools/run-checks.ps1` を実行する（独自Lint・ソースの形式。注意を出すだけで止めない）
+4. 注意のうち直せるものを直す。直さないものは理由を commit の本文に書く
+5. タスクIDを付けてcommitする
 6. 最後に `tools/save-step.ps1 -Task <タスクID> -Step implement` で実行を記録する
 
 ## 守ること
 
 - 「修正するファイル」にないファイルを修正する必要が出たら、編集せずに止まり、理由を報告する（タスクの分け直しが必要）
 - 受け入れ条件にないことはしない（ついでのリファクタリング、コメントの整理なども含む）
-- 3回で合格しなければ、`templates/escalation.md` の形式でエスカレーション票を書いて止まる
+- タスクの範囲では直せないとき、何度直しても進まないときは、`templates/escalation.md` の形式でエスカレーション票を書いて止まる
 - `knowledge/` は読まない。必要な観点はタスクに書かれている

@@ -64,4 +64,4 @@ DWORD result = WaitForSingleObject(ready, 5000);
 
 ## 確認
 
-- 修正のたびに `tools/run-checks.ps1` を実行する（独自Lint、cppcheck、ソースの形式）
+- 修正したら `tools/run-checks.ps1` を実行し、注意を確かめる（独自Lint、ソースの形式。止めない）

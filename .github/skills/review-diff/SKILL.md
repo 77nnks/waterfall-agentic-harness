@@ -14,13 +14,12 @@ context: fork
 2. タスクのブランチのdiffを読む（修正は `02_変更後/` にある。元のファイルは `01_変更前/` にある）
 3. 「参照した過去指摘」の各指摘を `knowledge/findings/` から読み、チェック観点を確認する
 4. 次の観点でレビューする
-5. 機械チェックを実行し、結果を確認する
+5. チェックを実行し、注意を確認する（注意は参考。判定はレビューの観点で行う）
    ```sh
    pwsh -NoProfile -ExecutionPolicy Bypass -File tools/lint/run-lint.ps1 -Scope Branch -BaseRef release/<案件ID>
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/lint/run-static-analysis.ps1 -Scope Branch -BaseRef release/<案件ID>
    pwsh -NoProfile -ExecutionPolicy Bypass -File tools/lint/check-source.ps1 -Scope Branch -BaseRef release/<案件ID>
    ```
-   （タスクの worktree で実行する。静的解析は変更した行の警告だけが出るので、変更が呼び出し側に与える影響は観点「範囲」「異常系」で確認する）
+   （タスクの worktree で実行する。静的解析はハーネスでは行わないので、変更が呼び出し側に与える影響は観点「範囲」「異常系」「コンパイルの整合」で確認する）
 6. 結果を `templates/review.md` の形式で `tasks/reviews/<タスクID>.md` に書く（統合ブランチ release/<案件ID> の作業ツリーに置く）
 
 ## レビューの観点

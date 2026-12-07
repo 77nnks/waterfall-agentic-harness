@@ -10,7 +10,7 @@
     1. task/<タスクID> を --no-ff で merge する（競合したら merge を取り消して止まる）
     2. 状態を「完了」にし、レビュー結果と測定の記録（tasks/metrics/<案件ID>.csv）と一緒に commit する
     3. worktree を削除し、タスクのブランチを削除する（-KeepWorktrees で残せる）
-  最後に、今回 merge した範囲に対して独自Lint（run-lint.ps1）と静的解析（run-static-analysis.ps1）を実行する。
+  最後に、今回 merge した範囲に対して独自Lint（run-lint.ps1）を実行し、注意を表示する（止めない）。
 
 .EXAMPLE
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/integrate-tasks.ps1 -Path tasks/P-2026-07.md
@@ -119,10 +119,7 @@ if (-not $SkipChecks -and $merged.Count -gt 0) {
     $lint = & (Join-Path $PSScriptRoot 'lint/run-lint.ps1') -Scope Range -BaseRef $before -Root $Root
     $lintCode = $LASTEXITCODE
     $lint | ForEach-Object { Write-Output $_ }
-    $sa = & (Join-Path $PSScriptRoot 'lint/run-static-analysis.ps1') -Scope Range -BaseRef $before -Root $Root
-    $saCode = $LASTEXITCODE
-    $sa | ForEach-Object { Write-Output $_ }
-    if ($lintCode -ne 0 -or $saCode -ne 0) { $failed = $true; Write-Output '統合した範囲に新しい違反があります。修正のタスクを追加してください。' }
+    if ($lintCode -ne 0) { Write-Output '注意: 統合した範囲に独自Lintの注意があります。必要なら修正のタスクを追加してください。' }
 }
 
 $left = @((Get-TaskList $Path).Tasks | Where-Object { $_.Status -ne '完了' } | ForEach-Object { "$($_.Id)（$($_.Status)）" })

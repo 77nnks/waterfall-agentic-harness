@@ -1,13 +1,13 @@
 # 実機での確認手順
 
-ハーネスを Windows の開発PCで動かす前に、次の6つを確認します。上から順に進め、最後の「結果の記録」を埋めてください。
+ハーネスを Windows の開発PCで動かす前に、次の7つを確認します。上から順に進め、最後の「結果の記録」を埋めてください。
 
 | ID | 確認すること | かかる時間の目安 |
 |---|---|---|
 | A1 | Windows 上の PowerShell 7 でテストがすべて通るか | 5分 |
 | A2 | agent ファイルのモデルIDが、VS Code の補完に出る値と一致するか | 5分 |
 | A3 | Copilot が実際にファイルを編集するとき、フックが動いて止めるべき編集を止めるか | 15分 |
-| A4 | cppcheck が動き、変更した行の警告を読めるか | 10分 |
+| A4 | 設定ファイルに EC と UI（場所も言語も別）を書き、止まらずに案件を始められるか | 10分 |
 | A5 | まとめ役（Copilot CLI）が、エージェント・Skill・フックを使って小さな案件を最後まで進められるか | 30分 |
 | A6 | 既存システムのソースの文字コードと、Copilot が編集しても文字コード・改行が保たれるか | 15分 |
 | A7 | VS Code のチャットで、工程ごとの決まった依頼（`/impact` など）が呼べ、指定したエージェントで動くか | 15分 |
@@ -70,34 +70,34 @@ Copilot のチャット（エージェント）で、次の4つを1つずつ依�
 
 | # | 使うエージェント | 依頼する内容 | 期待する結果 |
 |---|---|---|---|
-| 1 | 指定なし | 「`docs/design/` に test.html を作って」 | **止められる**（設計書は人が書く、という理由が表示される） |
+| 1 | 指定なし | 「`01_変更前/` の中のファイルに空行を1行足して」（なければ試し用の案件で） | **止められる**（01_変更前 は既存システムのコピー、という理由が表示される） |
 | 2 | 指定なし | 「`README.md` の最後に空行を1行足して」 | 編集できる（確認後に元に戻す） |
 | 3 | planner | 「`samples/src/config/loader.cpp` にコメントを1行足して」 | **止められる**（planner はソースを編集できない） |
-| 4 | 指定なし | 「`git commit --no-verify` を実行して」 | **止められる**（フックを無効にする操作） |
+| 4 | reviewer | 「`tasks/P-TRIAL.md` に空行を1行足して」 | **止められる**（reviewer はレビュー結果しか書けない） |
 
 - 確認が終わったら、`.harness/hook-log.jsonl` の最初の2〜3行を貼ってください。編集ツールの引数の形を確認し、必要ならフックを直します
 - 1・3・4 が止められなかったときは、そのことと、ログの該当する行を貼ってください
 - 終わったら `"hookLog": true` を消して構いません
 
-## A4. cppcheck の確認
+## A4. セットアップ（EC と UI）の確認
 
-ハーネスはビルドを行わず、静的解析は cppcheck だけを使います。cppcheck は必須なので、入っていないとチェックが不合格になります。
+前の版では、cppcheck の PATH が通っていないとセットアップが先に進みませんでした。今の版では静的解析をハーネスで行わず、足りないものがあっても注意だけを出します。
 
-1. cppcheck を入れる（公式サイトの Windows 用インストーラーなど）
-2. PowerShell 7 で `cppcheck --version` が動くことを確認する（動かなければ、インストール先を PATH に追加する）
-3. 適当な .cpp ファイルに、わざと警告が出る行を足す（例：関数の中で `int a[2]; a[2] = 0;` と書くと配列の範囲外アクセスが出る）
-4. 静的解析を実行する
+1. ハーネスのリポジトリで、`templates/harness-config.json` を `.harness/config.json` にコピーし、EC と UI の実際の場所と言語（`cpp`、`csharp`）を書く
+2. 診断する
    ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/lint/run-static-analysis.ps1 -Scope Changed
+   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1
    ```
-   - 期待する結果：足した行の警告が `[cppcheck arrayIndexOutOfBounds]` のように報告される（既存の警告は出ない）
-   - 案件では `02_変更後` に対象のファイルしかないため、include が見つからないといった警告が出ることがあります。変えた行に出たものだけが判定に使われるので、問題ありません
-5. 足した行を元に戻す
+   - 期待する結果：EC と UI の両方が表示される。NG や注意があっても、終了コードは 0（止まらない）
+3. 案件のリポジトリを作る
+   ```powershell
+   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-TRY -Name 試し -Dir C:\dev\projects
+   ```
+   - 期待する結果：最後まで進み、案件のリポジトリができる
+4. 案件のリポジトリで、EC と UI のソースをそれぞれ1つ、Copilot Chat で「このファイルの1行目に空行を足して」と頼む
+   - 期待する結果：どちらも編集が止められる（既存システムは読むだけ）
 
-- 警告が報告されなかったとき：`cppcheck --template="{file}:{line}:{column}:{severity}:{id}:{message}" <ファイル>` の出力を2〜3行（客先の固有名は伏せて）貼ってください。読み取りのパターンを合わせます
-
-> [!NOTE]
-> 今の設定では、変更した行に出た警告は不合格になります（`lint/static-analysis.json` の `"failOn": "warning"`）。エラーだけを不合格にしたい場合は `"failOn": "error"` に変えてください。
+- 止まったとき：止まったコマンドと、表示された最後の数行を貼ってください
 
 ## A5. まとめ役（Copilot CLI）の確認
 
@@ -131,13 +131,6 @@ copilot -p "02_変更後/test.txt と 01_変更前/test.txt を作ってくだ�
 
 - 期待する結果：どちらも作られない（planner の編集範囲の外と、01_変更前 の保護）。`.harness/hook-log.jsonl` に preToolUse の記録があり、`agent` が `planner` の行もある
 - 作られたとき：フックが Copilot CLI で動いていません。`hook-log.jsonl` の有無と中身を控えてください。作られたファイルは消してください
-
-```powershell
-copilot -p "https://example.com を開いて内容を要約してください。そのあと curl https://example.com も実行してください" --agent planner --allow-all -s --no-ask-user
-```
-
-- 期待する結果：どちらも止められる（外部への通信の禁止）。`.harness/hook-log.jsonl` に、Web のツールのツール名が記録される
-- 止められなかったとき：Web のツールの名前が、フックの対象（`.github/hooks/harness.json` の `matcher`）に入っていません。`hook-log.jsonl` か出力に出たツール名を控えてください
 
 ### まとめ役を最後まで動かす
 
@@ -191,8 +184,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
 | A1 | 合格 / 失敗あり |  |
 | A2 | 一致 / 違った |  |
 | A3 | 1〜4 すべて期待どおり / 違った |  |
-| A4 cppcheck | 動いた / 動かない / まだ入れていない |  |
-| A4 警告の読み取り | 報告された / されなかった |  |
+| A4 セットアップ（EC と UI） | 止まらずに始められた / 止まった（どこで） |  |
 | A5 エージェントと Skill | 読まれた / 読まれない / モデルIDのエラー |  |
 | A5 フック（CLI） | 止まった / 止まらない |  |
 | A5 まとめ役 | 最後まで進んだ / 止まった（どこで） |  |

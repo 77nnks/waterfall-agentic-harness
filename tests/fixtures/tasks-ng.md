@@ -12,7 +12,7 @@ design: docs/design/sample-design.html
 - 依存タスク: なし
 - 受け入れ条件:
   - [ ] 何かを満たす
-- 検証方法: cppcheck
+- 検証方法: Lint
 - 参照した過去指摘:
 
 ## T-102 存在しない設計項目と指摘
@@ -22,7 +22,7 @@ design: docs/design/sample-design.html
 - 依存タスク: T-103
 - 受け入れ条件:
   - [ ] 何かを満たす
-- 検証方法: cppcheck
+- 検証方法: Lint
 - 参照した過去指摘: F-9999
 
 ## T-103 循環する依存と理由のない該当なし
@@ -32,5 +32,5 @@ design: docs/design/sample-design.html
 - 依存タスク: T-102
 - 受け入れ条件:
   - [ ] 何かを満たす
-- 検証方法: cppcheck
+- 検証方法: Lint
 - 参照した過去指摘: 該当なし

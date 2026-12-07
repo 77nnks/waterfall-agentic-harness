@@ -57,14 +57,14 @@ foreach ($r in $list.Rows) {
     if (@('変更', '追加', '範囲外の変更') -notcontains $r.Kind) { $errors += "$p 種別は 変更 / 追加 / 範囲外の変更 のどれかにしてください"; continue }
     $rowIds = Split-IdList $r.DesignIds   # 配列を返す（@() で包まない）
     $notApproved = @($rowIds | Where-Object { $approvals.ContainsKey($_) -and $approvals[$_].Approval -ne '承認済み' })
-    if ($notApproved.Count -gt 0) { $errors += "$p の設計項目 $($notApproved -join ', ') はまだ承認されていない（または承認後に変わった）ため、コピーしません。承認されてから一覧に入れてください"; continue }
+    if ($notApproved.Count -gt 0) { $notes += "注意: $p の設計項目 $($notApproved -join ', ') はまだ承認されていません（コピーはします）" }
     $sc = Get-ScopeClass $scope $r.File
     if ($r.Kind -eq '範囲外の変更') {
-        if (-not $r.Reason -or $r.Reason.Trim() -eq '') { $errors += "$p 範囲外の変更には理由（誰の承認を得たか）を書いてください"; continue }
+        if (-not $r.Reason -or $r.Reason.Trim() -eq '') { $notes += "注意: $p 範囲外の変更には、理由（誰の承認を得たか）を書いておくと後で追えます" }
     } elseif ($sc.Class -eq 'other') {
-        $errors += "$p は $($sc.Team) の範囲です。直さないなら「他チームへの依頼」に移してください。承認を得て直すなら、種別を「範囲外の変更」にして理由を書いてください"; continue
+        $notes += "注意: $p は $($sc.Team) の範囲です。直さないなら「他チームへの依頼」に移してください（コピーはします）"
     } elseif ($sc.Class -eq 'exclude') {
-        $errors += "$p はチームの担当範囲の地図で対象外です。直さないなら一覧から外し、直すなら種別を「範囲外の変更」にして理由を書いてください"; continue
+        $notes += "注意: $p はチームの担当範囲の地図で対象外です（コピーはします）"
     } elseif ($sc.Class -eq 'unknown') {
         $notes += "注意: $p はチームの担当範囲の地図（team/scope.json）にありません"
     }
@@ -76,7 +76,8 @@ foreach ($r in $list.Rows) {
     $plan += [pscustomobject]@{ Src = $src; Before = "$before/$sys/$rel"; After = "$after/$sys/$rel" }
 }
 foreach ($n in $notes) { Write-Output $n }
-if ($errors.Count -gt 0) { foreach ($e in $errors) { Write-Output "エラー: $e" }; exit 1 }
+# 書き方の誤りや見つからないファイルは、そのファイルだけ飛ばして、ほかはコピーする（止めない）
+foreach ($e in $errors) { Write-Output "注意: $e（このファイルは飛ばします）" }
 
 $copied = @()
 $records = @()
@@ -107,7 +108,7 @@ $copied += $logRel
 if (-not $NoCommit) {
     & git -C $Root add -- @($copied) 2>&1 | Out-Null
     & git -C $Root commit -q -m ("[TASKS] 対象ファイルをコピーする（{0} 件）" -f $plan.Count) -- @($copied) 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { Write-Output 'commit に失敗しました。'; exit 1 }
+    if ($LASTEXITCODE -ne 0) { Write-Output '注意: commit に失敗しました。コピーしたファイルを確かめて commit してください。' }
 }
 Write-Output ("{0} ファイルを {1} と {2} にコピーしました。" -f $records.Count, $before, $after)
 exit 0

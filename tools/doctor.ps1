@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   実環境での調整（チューニング）の最初に実行する。項目ごとに OK / 注意 / NG を表示する。
-  NG が1つでもあれば終了コード 1。
+  どの結果でも作業は止めない（終了コードはいつも 0）。NG は、直すとハーネスが使いやすくなるもの。
 
 .EXAMPLE
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1
@@ -90,18 +90,6 @@ if (Test-Path -LiteralPath $cm) {
     } else { Add-Result '修正コメントのチェック' 'OK' '無効（lint/change-marker.json の enabled が false）' }
 }
 
-# 静的解析
-$sa = Join-Path $Root 'lint/static-analysis.json'
-if (Test-Path -LiteralPath $sa) {
-    $c = (Read-Utf8File $sa) | ConvertFrom-Json
-    foreach ($t in @($c.tools | Where-Object { $_.enabled -ne $false })) {
-        $exe = ([regex]::Match($t.command, '^\s*"?([^"\s]+)')).Groups[1].Value
-        if (Test-Exe $exe) { Add-Result "静的解析：$($t.name)" 'OK' $exe }
-        elseif ($t.required) { Add-Result "静的解析：$($t.name)" 'NG' "$exe が見つかりません（チェックが不合格になります）" "$exe を入れて PATH を通してください" }
-        else { Add-Result "静的解析：$($t.name)" '注意' "$exe が見つかりません（実行時は飛ばされます）" "$exe を入れて PATH を通してください" }
-    }
-}
-
 # Lint ルール
 $out = & (Join-Path $PSScriptRoot 'lint/test-rules.ps1') -Root $Root
 if ($LASTEXITCODE -eq 0) { Add-Result 'Lint ルールの検出テスト' 'OK' (@($out)[-1]) }
@@ -118,5 +106,4 @@ if ($AsJson) {
     }
     Write-Output ("診断：NG {0} 件、注意 {1} 件" -f $ng, $warn)
 }
-if ($ng -gt 0) { exit 1 }
 exit 0

@@ -8,7 +8,7 @@
     -All                 : すべての設計項目を承認し、meta の status も「承認済み」にする
   承認したあとで設計項目の中身を変えると「変更あり」になり、未承認として扱われる。
   その項目のタスクは「要確認」になり（tools/sync-design.ps1）、承認し直してから planner が見直す。
-  承認の前に tools/check-design.ps1 が通ることを確かめる。エージェントは実行しない（フックで止める）。
+  設計書の書き方の注意（tools/check-design.ps1）があれば表示するが、承認は止めない。人が実行する。
 
 .EXAMPLE
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/approve-design.ps1 -Path docs/design/P-2026-07.html -Items DD-001,DD-002
@@ -30,7 +30,7 @@ $Items = @($Items | ForEach-Object { $_ -split '[,、\s]+' } | Where-Object { $_
 if (-not $All -and $Items.Count -eq 0) { Write-Output 'エラー: -Items（承認する設計項目ID）か -All を指定してください。'; exit 1 }
 
 $chk = @(& (Join-Path $PSScriptRoot 'check-design.ps1') -Path $full)
-if ($LASTEXITCODE -ne 0) { foreach ($l in $chk) { Write-Output $l }; Write-Output 'エラー: 設計書のチェックが通らないため、承認しません。'; exit 1 }
+if ($LASTEXITCODE -ne 0) { foreach ($l in @($chk | Where-Object { $_ -match '^エラー' })) { Write-Output ("注意: " + ($l -replace '^エラー:\s*', '')) }; Write-Output '注意: 設計書の書き方に注意があります（承認はします）。' }
 
 $info = Get-DesignInfo $full
 $ids = @($info.Sections | Where-Object { $_.Id } | ForEach-Object { $_.Id })

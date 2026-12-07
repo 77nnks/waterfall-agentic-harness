@@ -13,7 +13,7 @@
     - 他チームへの依頼、調べたが対象外にしたもの（一覧の該当する節をそのまま）
     - 振り返り：一覧のファイル数、変えたファイル数、調べすぎ、後から追加
   汎用ナレッジのリポジトリに commit する。完了確認（check-complete.ps1 -Merge）から呼ばれる。人が直接実行してもよい。
-  エージェントは実行しない（フックで止める）。
+  人が実行する。
 
 .EXAMPLE
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/record-impact.ps1 -Path tasks/P-2026-07.md

@@ -6,10 +6,10 @@
   ハーネスのリポジトリで実行し、-Target に対象のリポジトリを指定する。
     - ハーネスのファイル（エージェント、Skill、フック、スクリプト、テンプレートなど）をコピーする
     - 対象のリポジトリに合わせて書き換えるファイル（copilot-instructions.md、
-      lint/static-analysis.json、lint/exclude.txt）は、なければコピーし、あれば残す
+      lint/exclude.txt）は、なければコピーし、あれば残す
     - 空のフォルダ（knowledge/findings など）を作り、.gitignore に .harness/ を足す
   既にあるファイルは上書きしない。-Update を付けると、ハーネスのファイルだけを新しい版に置き換える
-  （ナレッジ、静的解析の設定など、案件で書き換えたものは置き換えない）。
+  （ナレッジ、修正コメントの設定など、案件で書き換えたものは置き換えない）。
 
   サンプル（samples/）、テスト（tests/）、ハーネス自身の README.md はコピーしない。
   マニュアル類は対象の docs/harness/ に置く。
@@ -42,7 +42,7 @@ $harnessItems = @(
 )
 # 案件で書き換えるファイル（なければコピー、あれば残す）
 $projectItems = @(
-    '.github/copilot-instructions.md', 'lint/static-analysis.json', 'lint/change-marker.json'
+    '.github/copilot-instructions.md', 'lint/change-marker.json'
 )
 # マニュアル類（コピー先を変える）
 $docItems = @{
@@ -101,7 +101,7 @@ Write-Output ''
 Write-Output '次の手順（対象のリポジトリで実行する）：'
 Write-Output '  1. pwsh -NoProfile -ExecutionPolicy Bypass -File tools/install-hooks.ps1'
 Write-Output '  2. pwsh -NoProfile -ExecutionPolicy Bypass -File tools/init-shared-knowledge.ps1 -Path <汎用ナレッジのフォルダ>'
-Write-Output '  3. .github/copilot-instructions.md を対象システムに合わせて書き、cppcheck を入れる'
+Write-Output '  3. .github/copilot-instructions.md を対象システムに合わせて書く'
 Write-Output '  4. pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1   （環境の診断）'
 Write-Output '  5. 追加されたファイルを commit する（件名は [HARNESS] …）'
 exit 0

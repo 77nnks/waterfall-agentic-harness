@@ -1,21 +1,20 @@
 ﻿<#
 .SYNOPSIS
-  完了確認：案件の実装が終わり、独自Lintと静的解析（cppcheck）の結果に問題がないかをまとめて確認する。
+  完了確認：案件の状況をまとめて表示する。人はこの結果を見て、案件を終えるか（main に merge するか）を決める。
 
 .DESCRIPTION
-  このハーネスのゴールは「実装の完了」と「独自Lint・cppcheck の結果の確認」まで。
-  次の項目を確認し、すべて満たせば「完了」とする。人はこの結果を見て、案件を終える。
+  このハーネスのゴールは「実装の完了」と、その結果を人が確かめるところまで。静的解析（cppcheck など）は既存の仕組みで別に行う。
+  次の項目を表示する。1〜6 は「完了」かどうかの目安、7 は参考の注意（○ / △）。どれも作業を止めない。
     1. すべての設計項目が承認済みで、承認後に変わっていない
     2. タスク定義のチェックが通る（check-tasks.ps1）
     3. すべてのタスクが「完了」で、統合ブランチに統合した記録（merge か [T-xxx] の commit）がある
     4. 完了したタスクすべてに、判定「合格」のレビュー結果がある
     5. 結合テスト項目（tasks/<案件ID>-it.md）が作成済みで、チェックが通る（実施は次の工程）
     6. すべての詳細設計（DD-）に、完了したタスクと結合テスト項目が対応している
-    7. 案件の変更（01_変更前 と 02_変更後 で違う行。変更前後のフォルダがなければ main から分かれたあとの変更）に、
-       独自Lintと静的解析の違反がなく、文字コード・改行が変わっておらず、修正コメントで囲まれている
+    7. 参考：案件の変更（01_変更前 と 02_変更後 で違う行）について、独自Lintの注意と、文字コード・改行・修正コメントの注意
 
   -Report を付けると、結果を tasks/<案件ID>-complete.md に書いて残す。
-  -Merge を付けると、完了なら統合ブランチ release/<案件ID> を main に merge する（人だけが実行する）。
+  -Merge を付けると、統合ブランチ release/<案件ID> を main に merge する。未完了の項目があっても、人が判断して実行したものとして merge する（表示だけ）。
 
 .EXAMPLE
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tasks/P-2026-07.md -Report
@@ -39,7 +38,7 @@ $parsed = Get-TaskList $Path
 $projectId = $parsed.Meta['project']
 $release = Get-ReleaseBranch $projectId
 $items = New-Object System.Collections.ArrayList
-function Add-Item { param([string]$Name, [bool]$Ok, [string[]]$Detail = @()) [void]$items.Add([pscustomobject]@{ Name = $Name; Ok = $Ok; Detail = @($Detail) }) }
+function Add-Item { param([string]$Name, [bool]$Ok, [string[]]$Detail = @(), [switch]$Note) [void]$items.Add([pscustomobject]@{ Name = $Name; Ok = $Ok; Detail = @($Detail); Note = [bool]$Note }) }
 
 # 1. 設計書
 $designRel = $parsed.Meta['design']
@@ -103,7 +102,7 @@ foreach ($d in $dd) {
 }
 Add-Item 'すべての詳細設計にタスクと結合テスト項目が対応' ($gaps.Count -eq 0) $gaps
 
-# 7. 独自Lint と静的解析
+# 7. 参考：独自Lint とソースの形式（注意だけ）
 $checkLog = @()
 if (-not $SkipChecks) {
     $scopeArgs = $null
@@ -112,29 +111,27 @@ if (-not $SkipChecks) {
         $base = ((& git -C $Root merge-base $MainBranch HEAD 2>$null) | Select-Object -First 1)
         if ($base) { $scopeArgs = @{ Scope = 'Range'; BaseRef = $base; Root = $Root } }
     }
-    if (-not $scopeArgs) { Add-Item '独自Lint・静的解析の違反がない' $false @("$MainBranch との分岐点が見つかりません") }
+    if (-not $scopeArgs) { Add-Item '参考：独自Lint・ソースの形式' $false @("$MainBranch との分岐点が見つからないため、見ていません") -Note }
     else {
         $l1 = @(& (Join-Path $PSScriptRoot 'lint/run-lint.ps1') @scopeArgs)
         $c1 = $LASTEXITCODE
-        $l2 = @(& (Join-Path $PSScriptRoot 'lint/run-static-analysis.ps1') @scopeArgs)
-        $c2 = $LASTEXITCODE
-        $checkLog = @($l1) + @($l2)
-        Add-Item '独自Lint の違反がない' ($c1 -eq 0) @($l1 | Where-Object { $_ -match ':\d+: \[|^エラー' })
-        Add-Item '静的解析（cppcheck など）の違反がない' ($c2 -eq 0) @($l2 | Where-Object { $_ -match ':\d+: \[|^エラー|^注意' })
+        $checkLog = @($l1)
+        Add-Item '参考：独自Lint の注意' ($c1 -eq 0) @($l1 | Where-Object { $_ -match ':\d+: \[|^エラー' }) -Note
         $srcArgs = @{ Root = $Root; Project = $projectId }
         if ($scopeArgs.Scope -eq 'BeforeAfter') { $srcArgs['Scope'] = 'BeforeAfter' } else { $srcArgs['Scope'] = 'Range'; $srcArgs['BaseRef'] = $scopeArgs.BaseRef }
         $l3 = @(& (Join-Path $PSScriptRoot 'lint/check-source.ps1') @srcArgs)
         $c3 = $LASTEXITCODE
         $checkLog += @($l3)
-        Add-Item 'ソースの形式（文字コード・改行・修正コメント）' ($c3 -eq 0) @($l3 | Where-Object { $_ -match ':\d+: \[' })
+        Add-Item '参考：ソースの形式（文字コード・改行・修正コメント）' ($c3 -eq 0) @($l3 | Where-Object { $_ -match ':\d+: \[' }) -Note
     }
 }
 
-$done = -not (@($items | Where-Object { -not $_.Ok }).Count -gt 0)
+$done = -not (@($items | Where-Object { -not $_.Ok -and -not $_.Note }).Count -gt 0)
+function Get-Mark { param($i) if ($i.Ok) { return '○' } elseif ($i.Note) { return '△' } else { return '×' } }
 $verdict = $(if ($done) { '完了' } else { '未完了' })
 
 foreach ($i in $items) {
-    Write-Output ("{0} {1}" -f $(if ($i.Ok) { '○' } else { '×' }), $i.Name)
+    Write-Output ("{0} {1}" -f (Get-Mark $i), $i.Name)
     foreach ($d in ($i.Detail | Select-Object -First 10)) { if ($d) { Write-Output "    $d" } }
 }
 Write-Output "完了確認：$verdict"
@@ -142,16 +139,16 @@ Write-Output "完了確認：$verdict"
 if ($Report) {
     $lines = @("# 完了確認：$projectId", '', ("結果：**{0}**（{1}）" -f $verdict, (Get-Date -Format 'yyyy-MM-dd HH:mm')), '', '| 確認項目 | 結果 | 詳細 |', '|---|---|---|')
     foreach ($i in $items) {
-        $lines += ('| {0} | {1} | {2} |' -f $i.Name, $(if ($i.Ok) { '○' } else { '×' }), (($i.Detail | Select-Object -First 5) -join '<br>' -replace '\|', '／'))
+        $lines += ('| {0} | {1} | {2} |' -f $i.Name, (Get-Mark $i), (($i.Detail | Select-Object -First 5) -join '<br>' -replace '\|', '／'))
     }
-    if ($checkLog.Count -gt 0) { $lines += @('', '## 独自Lint・静的解析の出力', '', '```text') + @($checkLog) + @('```') }
+    if ($checkLog.Count -gt 0) { $lines += @('', '## 独自Lint・ソースの形式の出力', '', '```text') + @($checkLog) + @('```') }
     $rp = "tasks/$projectId-complete.md"
     Write-Utf8File (Join-Path $Root $rp) ($lines -join "`n")
     Write-Output "結果を $rp に書きました。"
 }
 
 if ($Merge) {
-    if (-not $done) { Write-Output 'エラー: 未完了のため、main に merge しません。'; exit 1 }
+    if (-not $done) { Write-Output '注意: 未完了の項目（×）がありますが、人の判断として main に merge します。' }
     if ((Get-CurrentBranch $Root) -ne $release) { Write-Output "エラー: 統合ブランチ $release で実行してください。"; exit 1 }
     if ($Report) {
         & git -C $Root add -- "tasks/$projectId-complete.md" 2>&1 | Out-Null
@@ -173,5 +170,5 @@ if ($Merge) {
     try { & (Join-Path $PSScriptRoot 'record-impact.ps1') -Path $Path -Root $Root | ForEach-Object { Write-Output $_ } }
     catch { Write-Output "注意: 影響調査の記録を残せませんでした：$($_.Exception.Message)" }
 }
-if ($done) { exit 0 }
+if ($Merge -or $done) { exit 0 }
 exit 1

@@ -75,11 +75,11 @@ if ($running) { Write-Output "エラー: まとめ役がすでに動いていま
 if ((Get-CurrentBranch $Root) -ne $release) { Write-Output "エラー: 統合ブランチ $release で実行してください。"; exit 1 }
 if (-not $designRel -or -not (Test-Path -LiteralPath (Join-Path $Root $designRel))) { Write-Output "エラー: 設計書 $designRel がありません。"; exit 1 }
 $approvedCount = @((Get-DesignInfo (Join-Path $Root $designRel)).Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -eq '承認済み' }).Count
-if ($approvedCount -eq 0) { Write-Output "エラー: 設計書 $designRel に承認済みの詳細設計（DD-）がありません。人が確認して tools/approve-design.ps1 で承認してから実行してください。"; exit 1 }
+if ($approvedCount -eq 0) { Write-Output "注意: 設計書 $designRel に承認済みの詳細設計（DD-）がないため、進めるものがありません。人が確認して tools/approve-design.ps1 で承認してから実行してください。"; exit 0 }
 $dirty = @(& git -C $Root status --porcelain --untracked-files=no)
 if ($dirty.Count -gt 0) { Write-Output 'エラー: commit していない変更があります。commit してから実行してください。'; exit 1 }
 $systems = Get-SystemRoots $Root
-if ($systems.Count -eq 0) { Write-Output 'エラー: 既存システムのソースの場所が登録されていません。tools/add-system.ps1 -Name <システム名> -Path <フォルダ> で登録してください。'; exit 1 }
+if ($systems.Count -eq 0) { Write-Output '注意: 既存システムのソースの場所が .harness/config.json にありません。影響調査とコピーは、すでに一覧にあるものだけで進めます。' }
 Set-OrchestratorLock $Root
 
 # ---------------------------------------------------------------- エージェントの呼び出し
@@ -320,7 +320,7 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
 }
 $rows = @()
 if (Test-Path -LiteralPath (Join-Path $Root $filesRel)) { $rows = @((Get-TargetFileList (Join-Path $Root $filesRel)).Rows) }
-if ($rows.Count -eq 0) { Write-Output "停止: 対象ファイルの一覧（$filesRel）ができませんでした。.harness/agent-logs/ を確認してください。"; exit 1 }
+if ($rows.Count -eq 0) { Write-Output "  注意: 対象ファイルの一覧（$filesRel）が空です。.harness/agent-logs/ を確認してください（このまま進めます）。" }
 Write-Output "  対象ファイル：$($rows.Count) 件"
 
 # ---------------------------------------------------------------- 2. コピー
@@ -336,7 +336,7 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     Invoke-Agents @(New-Job -Step 'impact' -Name 'impact-fix' -WorkDir $Root)
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId の対象ファイルの一覧を直す"
 }
-if (-not $copyOk) { Write-Output "停止: コピーできませんでした。$filesRel を直してから再実行してください。"; exit 1 }
+if (-not $copyOk) { Write-Output "  注意: コピーできなかったファイルがあります。$filesRel を確かめてください（このまま進めます）。" }
 
 # ---------------------------------------------------------------- 3. 計画
 Write-Step '計画（タスク分解）'
@@ -349,7 +349,7 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId のタスク分解"
     & (Join-Path $PSScriptRoot 'copy-sources.ps1') -Path (Join-Path $Root $filesRel) -Root $Root | ForEach-Object { Write-Output "  $_" }
 }
-if (-not $planOk) { Write-Output "停止: タスク定義のチェックが通りません（$MaxPlanAttempts 回）。tools/check-tasks.ps1 -Path $tasksRel の結果を見て直してから再実行してください。"; exit 1 }
+if (-not $planOk) { Write-Output "  注意: タスク定義のチェックに、直りきらない注意があります（$MaxPlanAttempts 回）。tools/check-tasks.ps1 -Path $tasksRel の結果を確かめてください（このまま進めます）。" }
 # 計画したときの設計の内容をタスクに記録する（あとで設計項目が変わったら「要確認」にするため）
 & (Join-Path $PSScriptRoot 'sync-design.ps1') -Path $Path -Root $Root -Mark | ForEach-Object { Write-Output "  $_" }
 

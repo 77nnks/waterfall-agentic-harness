@@ -8,7 +8,7 @@
     *.md   : 機能の索引             → 汎用ナレッジの team/features.md（形式は templates/team-features.md）
   形式をチェックしてから置き換え、汎用ナレッジのリポジトリに commit する。
   そのあと、このリポジトリの .github/instructions/team.instructions.md を作り直す（tools/build-team-instructions.ps1）。
-  人だけが実行する（エージェントはフックで止められる）。範囲を狭める変更は見落としにつながるので、差分をよく確認すること。
+  人が実行する。範囲を狭める変更は見落としにつながるので、差分をよく確認すること。
 
 .EXAMPLE
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-team-profile.ps1 -Path knowledge/inbox/team-scope-draft.json

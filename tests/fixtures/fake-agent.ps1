@@ -40,7 +40,7 @@ design: $design
             $n = 0
             foreach ($f in @('02_変更後/EC/src/config/loader.cpp', '02_変更後/EC/src/app/main.cpp', '02_変更後/UI/src/View.cs')) {
                 $n++
-                $tasks += "`n## T-00$n 変更 $n`n- 状態: 未着手`n- 設計項目: $dds`n- 修正するファイル:`n  - $f`n- 依存タスク: なし`n- 受け入れ条件:`n  - [ ] 変更されている`n- 検証方法: cppcheck、Lint`n- 参照した過去指摘: 該当なし（理由: テスト）`n"
+                $tasks += "`n## T-00$n 変更 $n`n- 状態: 未着手`n- 設計項目: $dds`n- 修正するファイル:`n  - $f`n- 依存タスク: なし`n- 受け入れ条件:`n  - [ ] 変更されている`n- 検証方法: Lint`n- 参照した過去指摘: 該当なし（理由: テスト）`n"
             }
             $tasks += "`n## 対応するタスクがない設計項目`nなし`n"
             Write-Text (Join-Path $root "tasks/$pid_.md") $tasks

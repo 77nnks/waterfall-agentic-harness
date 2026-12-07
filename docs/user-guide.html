@@ -41,14 +41,14 @@ nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--hum);outline:no
 </style>
 <header class="band top"><div class="wrap">
   <h1>ハーネス利用ガイド</h1>
-  <p class="lead">人がすることは、案件を始める、設計を承認する、まとめ役を1回実行する、完了確認で merge する、の4つです。途中で止まったときと、案件の後のナレッジの判定だけ、追加で手を入れます。</p>
+  <p class="lead">ハーネスは最小限の作りです。人が判断するのは設計の承認と完了確認だけで、ほかのチェックは注意を出すだけで止めません。想定外のことや急な仕様変更があっても、いつでも手で進められます。</p>
   <ul class="keys">
     <li class="h"><b>ゲート1：設計の承認</b><span>できた設計項目から承認する。承認済みの項目から先に進める</span></li>
-    <li class="h"><b>ゲート2：完了確認</b><span>独自Lint・cppcheck の結果を見て main に merge</span></li>
-    <li><b>その間は自動</b><span>影響調査から統合まで、まとめ役が進める。チャットでも同じ決まった依頼で進む</span></li>
+    <li class="h"><b>ゲート2：完了確認</b><span>状況と注意を見て、人の判断で main に merge</span></li>
+    <li><b>その間は止めない</b><span>注意を出しながら、まとめ役かチャットの決まった依頼で進む</span></li>
   </ul>
   <nav class="scroll" aria-label="章">
-    <a href="#setup">新しい環境への導入</a><a href="#flow">1案件の流れ</a><a href="#stop">止まったとき</a><a href="#commands">コマンド早見表</a><a href="#asks">チャットで進めるとき</a>
+    <a href="#setup">新しい環境への導入</a><a href="#flow">1案件の流れ</a><a href="#stop">注意・保留が出たとき</a><a href="#commands">コマンド早見表</a><a href="#asks">チャットで進めるとき</a>
   </nav>
 </div></header>
 
@@ -69,34 +69,41 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
   <figure><img src="images/setup.svg" alt="新しい環境への導入の手順図：前提のツール、ハーネスの取得、汎用ナレッジ、既存システムの登録、担当者名とNGワード、モデルID、診断、案件ごとの new-project"><figcaption>マゼンタの枠が人の作業、白い枠が以前の環境から持ち込むときの作業です。</figcaption></figure>
 
   <h3>1. 前提のツール</h3>
-  <p>Git for Windows、VS Code（GitHub Copilot）、Copilot CLI、PowerShell 7（<code>pwsh</code>）、cppcheck。cppcheck と Copilot CLI は PATH を通します。cppcheck がないと完了確認が不合格になります。</p>
+  <p>Git for Windows、VS Code（GitHub Copilot）、PowerShell 7（<code>pwsh</code>）。まとめ役を使うなら Copilot CLI。静的解析（cppcheck など）とビルドはハーネスでは行わないので、入っていなくても進められます。</p>
 
   <h3>2. ハーネスを手元に置く</h3>
   <p>GitHub に届く環境なら clone します。届かない環境では、届くPCで ZIP をダウンロードして持ち込み、展開してから <code>git init</code> と最初の commit をします。</p>
   <div class="cmd"><pre>git clone https://github.com/77nnks/waterfall-agentic-harness.git C:\dev\waterfall-agentic-harness
 cd C:\dev\waterfall-agentic-harness</pre></div>
 
-  <h3>3〜7. PCごとの設定（ハーネスのリポジトリで実行）</h3>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/init-shared-knowledge.ps1 -Path C:\dev\waterfall-knowledge
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/add-system.ps1 -Name EC -Path C:\src\product\EC
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/set-author.ps1 -Name <担当者名>
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1</pre></div>
+  <h3>3. 設定ファイルを1つ書く</h3>
+  <p><code>templates/harness-config.json</code> を <code>.harness/config.json</code> にコピーし、既存システムの場所と言語を書きます。EC と UI のように、場所も言語も違うシステムを並べて書けます。足りないものがあっても止めずに注意を出します。</p>
+  <div class="cmd"><pre>{
+  "systems": {
+    "EC": { "path": "C:/src/product/EC", "lang": "cpp" },
+    "UI": { "path": "D:/repos/product-ui", "lang": "csharp" }
+  },
+  "sharedKnowledge": "C:/dev/waterfall-knowledge",
+  "author": "&lt;担当者名&gt;"
+}</pre></div>
   <ol class="steps">
-    <li>汎用ナレッジは、案件のリポジトリの外に置きます。将来、共有フォルダ（<code>\\server\...</code>）に移すときも同じコマンドで指定し直します</li>
-    <li>既存システムは、システムごとに <code>add-system.ps1</code> を1回ずつ実行します</li>
-    <li>客先名など commit に含めてはいけない語は <code>.harness/ng-words.txt</code> に1行ずつ書きます</li>
-    <li><code>.github/agents/*.agent.md</code> の <code>model</code> を、VS Code と Copilot CLI に出るモデルIDに合わせます</li>
-    <li><code>doctor.ps1</code> が NG や注意を出したら、表示された直し方に従います</li>
+    <li><code>systems</code>：既存システムごとの場所と言語（<code>cpp</code> / <code>c</code> / <code>csharp</code> / <code>other</code>）。読むだけで、エージェントの編集はフックで止めます</li>
+    <li><code>sharedKnowledge</code>：案件をまたいで引き継ぐ指摘の置き場所（任意）</li>
+    <li><code>author</code>：<code>.c</code>・<code>.cpp</code> の修正コメントに入れる名前（任意）</li>
+    <li>客先名など commit に含めてはいけない語は <code>.harness/ng-words.txt</code> に1行ずつ書きます（任意。ここだけは commit を止めます）</li>
+    <li><code>.github/agents/*.agent.md</code> の <code>model</code> を、使う環境のモデルIDに合わせます</li>
   </ol>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1</pre></div>
+  <p><code>doctor.ps1</code> は足りないものと直し方を表示します。何があっても止めません。</p>
 
   <h3>以前の環境から持ち込むもの</h3>
   <ul>
-    <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、手順3でそのフォルダを指定します。古い版で作ったものでも、足りないフォルダ（<code>team/</code>、<code>impact/</code> など）は自動で足され、中身は変わりません</li>
+    <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、設定ファイルの <code>sharedKnowledge</code> にその場所を書きます</li>
     <li><b>NGワード</b>：<code>.harness/ng-words.txt</code> は Git に入らないので、手でコピーします</li>
-    <li><b>進行中の案件のリポジトリ</b>：ハーネスを新しい版にします。案件で書き換えた設定（<code>lint/static-analysis.json</code> など）は残ります</li>
+    <li><b>進行中の案件のリポジトリ</b>：ハーネスを新しい版にします。案件で書き換えた設定（<code>lint/change-marker.json</code> など）は残ります</li>
   </ul>
   <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/install-harness.ps1 -Target C:\dev\projects\P-2026-07 -Update</pre></div>
-  <p class="note"><code>.harness/config.json</code> は PC ごとの設定（パスが PC によって違う）なので、持ち込まずに手順3〜5で作り直します。</p>
+  <p class="note">以前の版（チェックで止める作り）は、ブランチ <code>archive/v1-full</code> に残しています。</p>
 </div></section>
 
 <section class="band" id="flow" style="background:var(--sea)"><div class="wrap">
@@ -117,11 +124,11 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/approve-design.ps1 -Path doc
 
   <h3>③ まとめ役を実行する</h3>
   <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-2026-07.md</pre></div>
-  <p>途中で止まっても、同じコマンドで続きから進みます。最後に、タスクの内訳と完了確認の結果、人がすることが表示されます。</p>
+  <p>チェックの注意では止まらず、最後まで進みます。設計項目を追加で承認したときや、保留のタスクを直したときは、同じコマンドでもう一度実行すると続きから進みます。最後に、タスクの内訳と完了確認の結果、人がすることが表示されます。</p>
 
   <h3>④ 完了確認（ゲート2）</h3>
   <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tasks/P-2026-07.md -Report -Merge</pre></div>
-  <p>結果は <code>tasks/P-2026-07-complete.md</code> に残ります。完了なら main に merge し、影響調査の記録を汎用ナレッジに残します。</p>
+  <p>結果は <code>tasks/P-2026-07-complete.md</code> に残ります。<code>-Merge</code> を付けると、未完了の項目があっても人の判断として main に merge し、影響調査の記録を汎用ナレッジに残します。</p>
 
   <h3>⑤ 後でまとめて（作業は止めない）</h3>
   <ol class="steps">
@@ -136,9 +143,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-team-profile.ps1 -Path
 </div></section>
 
 <section class="band" id="stop"><div class="wrap">
-  <h2>止まったとき</h2>
-  <p>止まった理由は画面に表示されます。直したら、同じコマンドか <code>-Retry</code> で続きから進めます。</p>
-  <figure><img src="images/intervene.svg" alt="止まったときの対応：まとめ役の停止、タスクの保留、完了確認の未完了、mergeの競合、フックに止められた、のそれぞれについて、直すことと再開のコマンド"><figcaption>迷ったら <code>tools/status.ps1</code> が、次にすることを表示します。</figcaption></figure>
+  <h2>注意・保留が出たとき</h2>
+  <p>注意は表示されるだけで、作業は止まりません。気になるものだけ直します。止まるのは、フックが元のソースや範囲外の編集を止めたときと、レビューで直らないタスクが保留になったときだけです。</p>
+  <figure><img src="images/intervene.svg" alt="注意・保留が出たときの対応：注意、保留、完了確認の×、mergeの競合、設計項目の変更、フックに止められた、のそれぞれについて、人がすることと続け方"><figcaption>迷ったら <code>tools/status.ps1</code> が、次にすることを表示します。</figcaption></figure>
   <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-2026-07.md -Retry T-003
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools/status.ps1</pre></div>
 </div></section>
@@ -178,10 +185,10 @@ tr.g td:first-child{border-left:4px solid var(--hum)}
 <script>
 {
 const rows = [
-  ['PCごとに1回', 'tools/init-shared-knowledge.ps1 -Path <フォルダ>', '汎用ナレッジの場所を決める（持ち込んだフォルダも可）'],
-  ['PCごとに1回', 'tools/add-system.ps1 -Name <システム名> -Path <フォルダ>', '既存システムのソースの場所を登録する'],
-  ['PCごとに1回', 'tools/set-author.ps1 -Name <名前>', '修正コメントに入れる担当者の名前'],
-  ['いつでも', 'tools/doctor.ps1', '環境を診断する'],
+  ['PCごとに1回（任意）', 'tools/add-system.ps1 -Name <システム名> -Path <フォルダ> -Lang <cpp|csharp>', '設定ファイルに既存システムを書く（直接書いてもよい）'],
+  ['PCごとに1回（任意）', 'tools/init-shared-knowledge.ps1 -Path <フォルダ>', '汎用ナレッジのフォルダを作る'],
+  ['いつでも', 'tools/doctor.ps1', '環境を診断する（止めない）'],
+  ['いつでも', 'tools/run-checks.ps1', '独自Lint・ソースの形式の注意を見る（止めない）'],
   ['案件の開始', 'tools/new-project.ps1 -Id <案件ID> -Name <名前> -Dir <フォルダ>', '案件のリポジトリとひな形を作る'],
   ['設計', 'tools/check-design.ps1 -Path docs/design/<案件ID>.html', '設計書の書き方をチェックする'],
   ['設計の承認', 'tools/approve-design.ps1 -Path docs/design/<案件ID>.html -Items <DD-001,…>', '設計項目を承認する（全部なら -All）', true],

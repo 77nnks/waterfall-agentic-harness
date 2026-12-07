@@ -9,4 +9,4 @@ applyTo: "lint/**"
 - `pattern` は正規表現で、シングルクォートで囲む。1行ずつに当てるので、複数行にまたがる書き方はしない
 - ルールを足したら、検出されるべきコード（`L-xxx_bad.*`）と検出されてはいけないコード（`L-xxx_good.*`）を `tests/` に置き、`tools/lint/test-rules.ps1` が通ることを確認する
 - `scope` は、既存コードでの誤検知を避けるため、ふつうは `new-code-only` にする
-- `static-analysis.json`（cppcheck の設定）、`change-marker.json`（修正コメントの書式）、`exclude.txt` は、案件の担当者が決める設定です。エージェントは変えないでください
+- `change-marker.json`（修正コメントの書式）、`exclude.txt` は、案件の担当者が決める設定です。エージェントは変えないでください

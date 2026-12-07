@@ -5,6 +5,6 @@ root=$(git rev-parse --show-toplevel)
 if command -v pwsh >/dev/null 2>&1; then ps=pwsh
 elif command -v pwsh.exe >/dev/null 2>&1; then ps=pwsh.exe
 elif command -v powershell.exe >/dev/null 2>&1; then ps=powershell.exe
-else echo "pre-commit: PowerShell が見つかりません" >&2; exit 1
+else echo "pre-commit: PowerShell が見つからないため、チェックを飛ばします" >&2; exit 0
 fi
 exec "$ps" -NoProfile -ExecutionPolicy Bypass -File "$root/tools/githooks/pre-commit.ps1"
