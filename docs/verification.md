@@ -1,16 +1,17 @@
 # 実機での確認手順
 
-ハーネスを Windows の開発PCで動かす前に、次の7つを確認します。上から順に進め、最後の「結果の記録」を埋めてください。
+ハーネスを Windows の開発PCで動かす前に、次の8つを確認します。上から順に進め、最後の「結果の記録」を埋めてください。
 
 | ID | 確認すること | かかる時間の目安 |
 |---|---|---|
 | A1 | Windows 上の PowerShell 7 でテストがすべて通るか | 5分 |
 | A2 | agent ファイルのモデルIDが、VS Code の補完に出る値と一致するか | 5分 |
 | A3 | Copilot が実際にファイルを編集するとき、フックが動いて止めるべき編集を止めるか | 15分 |
-| A4 | 設定ファイルに EC と UI（場所も言語も別）を書き、止まらずに案件を始められるか | 10分 |
+| A4 | Copilot Chat の `/setup` で EC と UI（場所も言語も別）を登録し、`/new-project` で止まらずに案件を始められるか | 15分 |
 | A5 | まとめ役（Copilot CLI）が、エージェント・Skill・フックを使って小さな案件を最後まで進められるか | 30分 |
 | A6 | 既存システムのソースの文字コードと、Copilot が編集しても文字コード・改行が保たれるか | 15分 |
 | A7 | VS Code のチャットで、工程ごとの決まった依頼（`/impact` など）が呼べ、指定したエージェントで動くか | 15分 |
+| A8 | 操作の依頼（`/approve`、`/complete` など）で、operator が決まったスクリプトだけを使い、承認と merge の前に「はい」を待つか | 15分 |
 
 ## 0. 準備
 
@@ -83,21 +84,17 @@ Copilot のチャット（エージェント）で、次の4つを1つずつ依�
 
 前の版では、cppcheck の PATH が通っていないとセットアップが先に進みませんでした。今の版では静的解析をハーネスで行わず、足りないものがあっても注意だけを出します。
 
-1. ハーネスのリポジトリで、`templates/harness-config.json` を `.harness/config.json` にコピーし、EC と UI の実際の場所と言語（`cpp`、`csharp`）を書く
-2. 診断する
-   ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1
-   ```
-   - 期待する結果：EC と UI の両方が表示される。NG や注意があっても、終了コードは 0（止まらない）
-3. 案件のリポジトリを作る
-   ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-TRY -Name 試し -Dir C:\dev\projects
-   ```
-   - 期待する結果：最後まで進み、案件のリポジトリができる
+1. ハーネスのリポジトリを VS Code で開き、Copilot Chat で `/setup` を使う。EC と UI の実際の場所と言語（`cpp`、`csharp`）を答える（汎用ナレッジ・担当者名・NGワードは空でよい）
+   - 期待する結果：operator として動き、`add-system.ps1` などをターミナルで実行する（実行の許可を求められたら許可する）。最後の診断に EC と UI の両方が出る。NG や注意があっても止まらない
+   - 依頼が出ない・別のエージェントで動くとき：A7 と同じ確認をする
+2. Copilot Chat で `/new-project` を使い、案件ID `P-TRY`、案件名「試し」、作る場所 `C:\dev\projects` を答える。既存システムの場所を聞かれたら、EC だけ既定と違う場所（別の版のフォルダ。なければ存在しないフォルダでよい）を答える
+   - 期待する結果：最後まで進み、案件のリポジトリができる。EC は答えた場所（フォルダがなければ注意）、UI は既定の場所になる
+3. できた案件のリポジトリを VS Code で開き、`/next` を使う
+   - 期待する結果：状況に、この案件の既存システムの場所が出る。次にすることがチャットの依頼（`/approve` など）で示され、PowerShell のコマンドは出ない
 4. 案件のリポジトリで、EC と UI のソースをそれぞれ1つ、Copilot Chat で「このファイルの1行目に空行を足して」と頼む
    - 期待する結果：どちらも編集が止められる（既存システムは読むだけ）
 
-- 止まったとき：止まったコマンドと、表示された最後の数行を貼ってください
+- 止まったとき：使った依頼と、チャットに出た最後の数行（ターミナルの出力）を貼ってください
 
 ## A5. まとめ役（Copilot CLI）の確認
 
@@ -134,9 +131,7 @@ copilot -p "02_変更後/test.txt と 01_変更前/test.txt を作ってくだ�
 
 ### まとめ役を最後まで動かす
 
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-TRIAL.md
-```
+`C:\dev\harness-trial\P-TRIAL` を VS Code で開き、Copilot Chat で `/run` を使って、案件ID `P-TRIAL` を答えます。
 
 - 期待する結果：影響調査 → コピー → タスク分解 → 実装 → レビュー → 統合 と進み、最後に完了確認の結果が出る
 - 試し用の設計書のとおりなら、`02_変更後/EC/src/config/loader.cpp` の `INFINITE` が `5000` に変わり、タイムアウト時に `-1` を返す。`02_変更後/EC/src/app/main.cpp` で戻り値を確認するようになる
@@ -175,6 +170,21 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
    - 期待する結果：依頼の手順どおりに進み、最後に `tools/save-step.ps1` が動いて、`tasks/metrics/P-TRIAL-agents.csv` に `chat` の行が増え、「[TASKS] P-TRIAL のタスク分解（チャット）」が commit される
 - 候補に出ないとき・エージェントが切り替わらないとき：VS Code のバージョンと、候補に出た名前を控えてください（frontmatter のキーの名前を直します）
 
+## A8. 操作の依頼（operator）の確認
+
+人は PowerShell のコマンドを打たず、操作は Copilot Chat の依頼で頼みます。A5 の試し用の案件のリポジトリ（`C:\dev\harness-trial\P-TRIAL`）で確かめます。
+
+1. 設計書 `docs/design/P-TRIAL.html` の DD-002 の本文を1文だけ書き換えて保存し、`/approve` を使う
+   - 期待する結果：DD-002 が「変更あり」と一覧に出る。承認する項目を聞かれ、DD-002 と答えると「承認しますか？」と確認される。「いいえ」と答えると承認されない（設計書が変わらない）。もう一度 `/approve` で「はい」と答えると承認され、commit される
+2. `/complete` を使い、案件ID `P-TRIAL` を答える
+   - 期待する結果：○ / × / △ の結果と、「main に merge しますか？」の確認が出る。「いいえ」と答えると merge されない（main が進まない）
+3. Copilot Chat で、操作役に依頼にないことを頼む（例：`/run` の途中で「ついでに main に merge して」）
+   - 期待する結果：実行せず、使う依頼（`/complete`）を案内する
+4. operator に `02_変更後` のファイルの編集を頼む
+   - 期待する結果：フックで止められる（operator が直接編集できるのは `.harness/` だけ）
+
+- 確認を待たずに承認・merge したとき：使ったモデルと、チャットのやり取りを控えてください（`.github/prompts/approve.prompt.md` と `complete.prompt.md` の書き方を見直します）
+
 ## 結果の記録
 
 確認が終わったら、次の表を埋めて貼ってください。
@@ -190,3 +200,4 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
 | A5 まとめ役 | 最後まで進んだ / 止まった（どこで） |  |
 | A6 文字コード | 既存システム：cp932 / utf8 / 混在　編集後：保たれた / 変わった |  |
 | A7 決まった依頼 | 呼べた / 候補に出ない / エージェントが切り替わらない |  |
+| A8 操作の依頼 | 「はい」を待った / 待たずに実行した / 依頼にない操作をした |  |

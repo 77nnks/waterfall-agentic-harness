@@ -9,6 +9,7 @@
 | planner | 設計の点検、影響調査、タスク分解、結合テスト項目、ナレッジ候補 | `tasks/`（`tasks/reviews/` を除く）、`knowledge/inbox/`、`knowledge/projects/` |
 | implementer | `tasks/` に定義された1タスクの実装 | タスクの「修正するファイル」とエスカレーション票だけ |
 | reviewer | diff のレビューと、結果（`tasks/reviews/<タスクID>.md`）の記録 | `tasks/reviews/` だけ |
+| operator | 人がチャットの依頼（`/setup`、`/new-project`、`/approve`、`/run`、`/complete` など）で頼んだ操作を、決まったスクリプトで行う | `.harness/` だけ（ほかはスクリプトが書く） |
 
 編集できる場所は、エージェントごとのフックで止めます。設計書は人が書きます。エージェントは設計書を書き換えず、気づいた点を報告します。
 
@@ -34,7 +35,8 @@
 - commit メッセージの件名の先頭に `[T-001]` / `[TASKS]` / `[KNOWLEDGE]` / `[HARNESS]` / `[DOCS]` のどれかを付ける（守っていなければ注意が出る）
 - ナレッジ本体と汎用ナレッジには直接書かず、取り込みたい内容は `knowledge/inbox/` に提案する
 - 分からないことは推測で埋めず、「不明点」として報告する
-- 設計の承認（`approve-design.ps1`）、ナレッジの反映（`apply-knowledge.ps1`）、統合（`integrate-tasks.ps1`）、main への merge（`check-complete.ps1 -Merge`）、まとめ役の実行（`run-project.ps1`）は人が行う
+- 設計の承認、ナレッジの反映、統合、main への merge、まとめ役の実行は人の判断で行う。人がチャットの依頼（`/approve`、`/apply-knowledge`、`/integrate`、`/complete`、`/run`）で頼んだときだけ、operator が決まったスクリプトで行う。承認と merge は、中身を見せて人の「はい」を待つ。ほかのエージェントは行わない
+- 人に PowerShell のコマンドを打つよう案内しない。次にすることは、チャットの依頼（`/approve` など）で案内する
 - 客先のソースを外に出さない（Web へ貼り付けない、外部に送らない）
 - 客先名など、`.harness/ng-words.txt` の語を commit に含めない（ここだけは Git のフックで止める）
 
@@ -49,4 +51,4 @@
 
 ## 案件のゴール
 
-すべてのタスクの実装が終わり、人が完了確認（`tools/check-complete.ps1`）の結果を見て、main に merge するまでです。
+すべてのタスクの実装が終わり、人が完了確認（`/complete`）の結果を見て、main に merge するまでです。

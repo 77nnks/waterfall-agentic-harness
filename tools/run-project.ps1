@@ -75,7 +75,7 @@ if ($running) { Write-Output "エラー: まとめ役がすでに動いていま
 if ((Get-CurrentBranch $Root) -ne $release) { Write-Output "エラー: 統合ブランチ $release で実行してください。"; exit 1 }
 if (-not $designRel -or -not (Test-Path -LiteralPath (Join-Path $Root $designRel))) { Write-Output "エラー: 設計書 $designRel がありません。"; exit 1 }
 $approvedCount = @((Get-DesignInfo (Join-Path $Root $designRel)).Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -eq '承認済み' }).Count
-if ($approvedCount -eq 0) { Write-Output "注意: 設計書 $designRel に承認済みの詳細設計（DD-）がないため、進めるものがありません。人が確認して tools/approve-design.ps1 で承認してから実行してください。"; exit 0 }
+if ($approvedCount -eq 0) { Write-Output "注意: 設計書 $designRel に承認済みの詳細設計（DD-）がないため、進めるものがありません。人が確認して /approve で承認してから実行してください。"; exit 0 }
 $dirty = @(& git -C $Root status --porcelain --untracked-files=no)
 if ($dirty.Count -gt 0) { Write-Output 'エラー: commit していない変更があります。commit してから実行してください。'; exit 1 }
 $systems = Get-SystemRoots $Root
@@ -467,15 +467,15 @@ Write-Output "  エージェントの呼び出し：今回 $($script:agentCalls)
 $complete = ($LASTEXITCODE -eq 0)
 Write-Output ''
 if ($complete) {
-    Write-Output "次にすること（人）：結果を確認し、tools/check-complete.ps1 -Path $tasksRel -Report -Merge で main に merge する"
+    Write-Output "次にすること（人）：結果を確認し、/complete で完了確認をして main に merge する"
 } else {
     Write-Output '次にすること（人）：'
     $holds = @($final | Where-Object { $_.Status -eq '保留' } | ForEach-Object { $_.Id })
     $revs = @($final | Where-Object { $_.Status -eq '要確認' } | ForEach-Object { $_.Id })
-    if ($revs.Count -gt 0) { Write-Output "  - 要確認のタスク（$($revs -join ', ')）：設計項目が変わっている。人が tools/approve-design.ps1 で承認し直してから、このスクリプトをもう一度実行する（planner が見直す）" }
+    if ($revs.Count -gt 0) { Write-Output "  - 要確認のタスク（$($revs -join ', ')）：設計項目が変わっている。人が /approve で承認し直してから、もう一度 /run を使う（planner が見直す）" }
     $pend = @((Get-DesignInfo $designFull).Sections | Where-Object { $_.Id -and $_.Approval -ne '承認済み' } | ForEach-Object { $_.Id })
-    if ($pend.Count -gt 0) { Write-Output "  - 未承認の設計項目（$($pend -join ', ')）：承認したら、このスクリプトをもう一度実行する（その項目から続きを進める）" }
-    if ($holds.Count -gt 0) { Write-Output "  - 保留のタスク（$($holds -join ', ')）のエスカレーション票 tasks/escalations/ を読み、分け直すか引き取る。直したら、このスクリプトをもう一度実行する" }
+    if ($pend.Count -gt 0) { Write-Output "  - 未承認の設計項目（$($pend -join ', ')）：/approve で承認したら、もう一度 /run を使う（その項目から続きを進める）" }
+    if ($holds.Count -gt 0) { Write-Output "  - 保留のタスク（$($holds -join ', ')）のエスカレーション票 tasks/escalations/ を読み、分け直すか引き取る。直したら、もう一度 /run を使う（そのタスクから続ける）" }
     Write-Output '  - 上の完了確認で × の項目を確認する'
 }
 Set-OrchestratorLock $Root -Clear

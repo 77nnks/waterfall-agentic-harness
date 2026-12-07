@@ -34,6 +34,7 @@ function Out-NoDecision { Write-StdoutUtf8 '{}'; exit 0 }
 $AgentScopes = @{
     planner  = @('tasks/', 'knowledge/inbox/', 'knowledge/projects/')
     reviewer = @('tasks/reviews/')
+    operator = @('.harness/')
 }
 # エージェントごとに、編集できる範囲の中でも止める場所
 $AgentExcludes = @{
@@ -81,11 +82,12 @@ if (Test-IsFileEditTool $tool) {
         }
         if ($Agent -and $AgentScopes.ContainsKey($Agent)) {
             $ok = $false
-            foreach ($prefix in $AgentScopes[$Agent]) { if ((Get-PathKey $rp).StartsWith($prefix)) { $ok = $true } }
+            foreach ($prefix in $AgentScopes[$Agent]) { if ((Get-PathKey $rp).StartsWith((Get-PathKey $prefix))) { $ok = $true } }
             if ($AgentExcludes.ContainsKey($Agent)) {
                 foreach ($prefix in $AgentExcludes[$Agent]) { if ((Get-PathKey $rp).StartsWith($prefix)) { $ok = $false } }
             }
-            if (-not $ok) { Out-Deny ("$Agent が編集できるのは " + ($AgentScopes[$Agent] -join '、') + " だけです（$rp は編集できません。レビュー結果は reviewer が書きます）。") }
+            $hint = $(if ($Agent -eq 'operator') { '設計書などは決まったスクリプトで書きます' } else { 'レビュー結果は reviewer が書きます' })
+            if (-not $ok) { Out-Deny ("$Agent が編集できるのは " + ($AgentScopes[$Agent] -join '、') + " だけです（$rp は編集できません。$hint）。") }
         }
         if ($task) {
             $allowed = @{}

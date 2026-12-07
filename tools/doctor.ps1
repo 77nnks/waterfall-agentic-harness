@@ -32,20 +32,20 @@ if ($LASTEXITCODE -ne 0) { Add-Result 'リポジトリ' 'NG' "$Root は Git リ�
 # Git のフック
 $hp = (& git -C $Root config core.hooksPath 2>$null)
 if ($hp -eq '.githooks') { Add-Result 'Git のフック' 'OK' 'core.hooksPath = .githooks' }
-else { Add-Result 'Git のフック' 'NG' "core.hooksPath = $hp" 'tools/install-hooks.ps1 を実行してください' }
+else { Add-Result 'Git のフック' 'NG' "core.hooksPath = $hp" '/setup を使ってください（Git のフックを有効にする）' }
 
 # Copilot のフック
 $hj = Join-Path $Root '.github/hooks/harness.json'
 if (Test-Path -LiteralPath $hj) {
     try { $null = (Read-Utf8File $hj) | ConvertFrom-Json; Add-Result 'Copilot のフック' 'OK' '.github/hooks/harness.json' }
     catch { Add-Result 'Copilot のフック' 'NG' 'harness.json が JSON として読めません' '.github/hooks/harness.json を直してください' }
-} else { Add-Result 'Copilot のフック' 'NG' '.github/hooks/harness.json がありません' 'tools/install-harness.ps1 で入れ直してください' }
+} else { Add-Result 'Copilot のフック' 'NG' '.github/hooks/harness.json がありません' 'ハーネスを入れ直してください（ハーネスのリポジトリで /update-harness）' }
 if (-not (Test-Exe 'pwsh')) { Add-Result 'pwsh コマンド' 'NG' 'pwsh が PATH にありません' 'Copilot のフックは pwsh で呼び出されます。PowerShell 7 を入れて PATH を通してください' }
 
 # エージェントのモデル
-foreach ($a in @('planner', 'implementer', 'reviewer')) {
+foreach ($a in @('planner', 'implementer', 'reviewer', 'operator')) {
     $f = Join-Path $Root ".github/agents/$a.agent.md"
-    if (-not (Test-Path -LiteralPath $f)) { Add-Result "エージェント $a" 'NG' 'agent ファイルがありません' 'tools/install-harness.ps1 で入れ直してください'; continue }
+    if (-not (Test-Path -LiteralPath $f)) { Add-Result "エージェント $a" 'NG' 'agent ファイルがありません' 'ハーネスを入れ直してください（ハーネスのリポジトリで /update-harness）'; continue }
     $m = (Read-Frontmatter (Read-Utf8File $f)).Meta['model']
     Add-Result "エージェント $a" '注意' ("model: " + (@($m) -join ', ')) 'VS Code で model の行を編集し、補完に出るモデルIDと一致するか確かめてください（docs の確認手順 A2）'
 }
@@ -54,28 +54,28 @@ foreach ($a in @('planner', 'implementer', 'reviewer')) {
 $cfg = Get-HarnessConfig $Root
 if ($cfg.hookLog -eq $true) { Add-Result 'フックの記録' '注意' 'hookLog が有効です' '確認が終わったら .harness/config.json の hookLog を消してください' }
 $shared = $cfg.sharedKnowledge
-if (-not $shared) { Add-Result '汎用ナレッジ' '注意' '設定されていません（汎用の指摘も案件のナレッジに登録されます）' 'tools/init-shared-knowledge.ps1 -Path <フォルダ> を実行してください' }
+if (-not $shared) { Add-Result '汎用ナレッジ' '注意' '設定されていません（汎用の指摘も案件のナレッジに登録されます）' '/setup で汎用ナレッジの置き場所を答えてください' }
 else {
     $sd = Get-SharedKnowledgeDir $Root
-    if (-not $sd) { Add-Result '汎用ナレッジ' 'NG' "フォルダがありません：$shared" 'パスを確認するか、tools/init-shared-knowledge.ps1 で作り直してください' }
-    elseif (-not (Test-Path -LiteralPath (Join-Path $sd '.git'))) { Add-Result '汎用ナレッジ' 'NG' "Git リポジトリではありません：$sd" 'tools/init-shared-knowledge.ps1 で初期化してください' }
+    if (-not $sd) { Add-Result '汎用ナレッジ' 'NG' "フォルダがありません：$shared" '/setup で場所を確かめるか、作り直してください' }
+    elseif (-not (Test-Path -LiteralPath (Join-Path $sd '.git'))) { Add-Result '汎用ナレッジ' 'NG' "Git リポジトリではありません：$sd" '/setup で同じ場所を答えると初期化されます' }
     else { Add-Result '汎用ナレッジ' 'OK' $sd }
 }
 $gi = Join-Path $Root '.gitignore'
 if ((Test-Path -LiteralPath $gi) -and ((Read-Utf8File $gi) -match '(?m)^\.harness/')) { Add-Result '.gitignore' 'OK' '.harness/ が含まれています' }
-else { Add-Result '.gitignore' 'NG' '.harness/ が含まれていません（PCごとの設定が commit されてしまう）' 'tools/install-hooks.ps1 を実行してください' }
+else { Add-Result '.gitignore' 'NG' '.harness/ が含まれていません（PCごとの設定が commit されてしまう）' '/setup を使ってください（.gitignore に入れる）' }
 
 # 既存システムのソースとエージェントの呼び出し（まとめ役）
 $systems = Get-SystemRoots $Root
-if ($systems.Count -eq 0) { Add-Result '既存システムのソース' '注意' '登録されていません（影響調査とコピーができません）' 'tools/add-system.ps1 -Name <システム名> -Path <フォルダ> で登録してください' }
+if ($systems.Count -eq 0) { Add-Result '既存システムのソース' '注意' '登録されていません（影響調査とコピーができません）' '/setup（案件のリポジトリなら /systems）で登録してください' }
 foreach ($n in $systems.Keys) {
     if (Test-Path -LiteralPath $systems[$n] -PathType Container) { Add-Result "既存システム：$n" 'OK' $systems[$n] }
-    else { Add-Result "既存システム：$n" 'NG' "フォルダがありません：$($systems[$n])" 'tools/add-system.ps1 で登録し直してください' }
+    else { Add-Result "既存システム：$n" 'NG' "フォルダがありません：$($systems[$n])" '/systems で登録し直してください' }
 }
 $cfgAll = Get-HarnessConfig $Root
 $agentCmd = $(if ($cfgAll.agent -and $cfgAll.agent.command) { [string]$cfgAll.agent.command } else { 'copilot' })
 if (Get-Command $agentCmd -ErrorAction SilentlyContinue) { Add-Result 'エージェントの呼び出し' 'OK' $agentCmd }
-else { Add-Result 'エージェントの呼び出し' '注意' "$agentCmd が見つかりません（tools/run-project.ps1 が使えません）" 'Copilot CLI を公式の手順で入れて、PATH を通してください' }
+else { Add-Result 'エージェントの呼び出し' '注意' "$agentCmd が見つかりません（まとめ役 /run が使えません）" 'Copilot CLI を公式の手順で入れて、PATH を通してください' }
 
 # 修正コメント
 $cm = Join-Path $Root 'lint/change-marker.json'
@@ -86,7 +86,7 @@ if (Test-Path -LiteralPath $cm) {
         else { Add-Result '修正コメントの書式' 'OK' ([string]$cmc.start) }
         $au = (Get-HarnessConfig $Root).author
         if ($au) { Add-Result '担当者の名前' 'OK' $au }
-        else { Add-Result '担当者の名前' '注意' '修正コメントに入れる名前がありません' 'tools/set-author.ps1 -Name <名前> で書いてください' }
+        else { Add-Result '担当者の名前' '注意' '修正コメントに入れる名前がありません' '/setup で担当者の名前を答えてください' }
     } else { Add-Result '修正コメントのチェック' 'OK' '無効（lint/change-marker.json の enabled が false）' }
 }
 

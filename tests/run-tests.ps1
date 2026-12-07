@@ -481,7 +481,7 @@ try {
     Assert ($r.Code -eq 1 -and $r.Out -match '完了確認：未完了' -and $r.Out -match 'T-003（保留）') '残っているタスクがあれば未完了' ($r.Out + $r.Err)
     $r = Invoke-Script (Join-Path $tools 'status.ps1') -WorkDir $work
     Assert ($r.Out -match 'P-SAMPLE' -and $r.Out -match 'タスク定義：チェックOK' -and $r.Out -match '次にすること') '状況と次にすることを表示する' $r.Out
-    Assert ($r.Out -match 'run-project') '途中の案件の次にすることは、まとめ役の実行' $r.Out
+    Assert ($r.Out -match '次にすること：まとめ役.*/run' -and $r.Out -notmatch '\.ps1') '途中の案件の次にすることは、まとめ役の実行（チャットの依頼で示す）' $r.Out
     # 状態だけを「完了」に書き換えても、統合した記録がなければ完了にならない
     Write-Utf8File (Join-Path $work 'tasks/reviews/T-003.md') "---`ntask: T-003`n判定: 合格`n---`n"
     Write-Utf8File (Join-Path $work 'tasks/reviews/T-004.md') "---`ntask: T-004`n判定: 合格`n---`n"
@@ -499,7 +499,7 @@ try {
     Invoke-Git $work add -A
     Invoke-Git $work commit -q -m '[TASKS] 残りを完了にする' --no-verify
     $r = Invoke-Script (Join-Path $tools 'status.ps1') @('-Project', 'P-SAMPLE') -WorkDir $work
-    Assert ($r.Out -match 'check-complete') '全部終わったら、次にすることは完了確認' $r.Out
+    Assert ($r.Out -match '次にすること：完了確認.*/complete') '全部終わったら、次にすることは完了確認（チャットの依頼で示す）' $r.Out
     # main への merge まで行う
     $r = Invoke-Script $cc @('-Path', 'tasks/P-SAMPLE.md', '-Report', '-Merge') -WorkDir $work
     Assert ($r.Code -eq 0 -and $r.Out -match '完了確認：完了') 'すべて満たせば完了' ($r.Out + $r.Err)
@@ -537,7 +537,7 @@ try {
     Assert (-not (Test-Path (Join-Path $target 'lint/static-analysis.json')) -and -not (Test-Path (Join-Path $target 'tools/lint/run-static-analysis.ps1'))) '静的解析の仕組みは入らない'
     Assert (-not (Test-Path (Join-Path $target 'tools/build.ps1'))) 'ビルドの仕組みは入らない'
     $r = Invoke-Script (Join-Path $target 'tools/doctor.ps1') -WorkDir $target
-    Assert ($r.Code -eq 0 -and $r.Out -match 'install-hooks') '導入直後の診断で、フックを有効にするよう示す（止めない）' $r.Out
+    Assert ($r.Code -eq 0 -and $r.Out -match '(?s)Git のフック.*/setup') '導入直後の診断で、フックを有効にするよう示す（チャットの依頼で。止めない）' $r.Out
     Invoke-Script (Join-Path $target 'tools/install-hooks.ps1') -WorkDir $target | Out-Null
     $r = Invoke-Script (Join-Path $target 'tools/doctor.ps1') -WorkDir $target
     Assert ($r.Out -match '\[OK\] Git のフック') 'フックを有効にすると診断が OK になる' $r.Out
@@ -806,6 +806,22 @@ try {
     Assert $threw '依頼に入れる値が足りなければ止める'
     $bad = @(Get-ChildItem (Join-Path $pr '.github/prompts') -Filter *.prompt.md | Where-Object { $a = (Read-Frontmatter (Read-Utf8File $_.FullName)).Meta['agent']; -not $a -or -not (Test-Path (Join-Path $pr ".github/agents/$a.agent.md")) })
     Assert ($bad.Count -eq 0 -and @(Get-ChildItem (Join-Path $pr '.github/prompts') -Filter *.prompt.md).Count -ge 10) 'すべての依頼に、あるエージェントが指定されている' (($bad | ForEach-Object Name) -join ', ')
+    # 人の操作はチャットの依頼から（PowerShell のコマンドを打たない）
+    $ops = @('setup', 'systems', 'new-project', 'approve', 'run', 'integrate', 'complete', 'apply-knowledge', 'update-harness')
+    $missing = @(); $badRef = @()
+    foreach ($o in $ops) {
+        $f = Join-Path $pr ".github/prompts/$o.prompt.md"
+        if (-not (Test-Path $f)) { $missing += $o; continue }
+        $pt = Read-Utf8File $f
+        if ((Read-Frontmatter $pt).Meta['agent'] -ne 'operator') { $badRef += "$o（agent）" }
+        foreach ($m in [regex]::Matches($pt, 'tools/([A-Za-z-]+)\.ps1')) { if (-not (Test-Path (Join-Path $pr "tools/$($m.Groups[1].Value).ps1"))) { $badRef += "$o → $($m.Value)" } }
+    }
+    Assert ($missing.Count -eq 0 -and $badRef.Count -eq 0) '人の操作ごとにチャットの依頼があり、あるスクリプトだけを使う' (($missing + $badRef) -join ', ')
+    $ag = Read-Utf8File (Join-Path $pr '.github/agents/operator.agent.md')
+    Assert (@($ops | Where-Object { $ag -notmatch "/$_\b" }).Count -eq 0) '操作役の一覧に、すべての依頼がある'
+    $r = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'edit' @{ path = '.harness/ng-words.txt' } $pr) -WorkDir $pr
+    $r2 = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'edit' @{ path = 'docs/design/P-DIR.html' } $pr) -WorkDir $pr
+    Assert ($r.Out -notmatch 'deny' -and $r2.Out -match 'deny') '操作役が直接編集できるのは .harness/ だけ（設計書はスクリプトで書く）' ($r.Out + $r2.Out)
     Invoke-Git $pr add -A
     Invoke-Git $pr commit -q -m '[TASKS] テストのタスク' --no-verify
     Write-Utf8File $ptf ((Read-Utf8File $ptf) + "`n")

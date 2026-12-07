@@ -6,27 +6,37 @@
 
 ハーネスは最小限の作りです。人が判断するのは設計の承認と完了確認だけで、ほかのチェックは注意を出すだけで作業を止めません。想定外のことや急な仕様変更があっても、人がいつでも手で進められます。結合テストは項目の作成までで、実施は次の工程で人が行います。
 
-人がすることは、設計書を書いて承認すること、まとめ役（`tools/run-project.ps1`）を実行すること、最後に完了確認をすることの3つです。影響調査からタスク分解、実装、レビュー、統合までは、まとめ役が Copilot CLI でエージェントを呼び出して自動で進めます。
+人がすることは、設計書を書いて承認すること、まとめ役を動かすこと、最後に完了確認をすることの3つです。影響調査からタスク分解、実装、レビュー、統合までは、まとめ役が Copilot CLI でエージェントを呼び出して自動で進めます。
 
-コマンドは、すべて対象のリポジトリのルートで、次の形で実行します。
+**人は PowerShell のコマンドを打ちません。** 操作はすべて VS Code の Copilot Chat で、決まった依頼（`/setup`、`/new-project`、`/approve`、`/run`、`/complete` など）を使って頼みます。依頼を受けた操作役（`operator` エージェント）が、裏で決まったスクリプト（`tools/*.ps1`）を実行して結果をまとめます。設計の承認と main への merge は、操作役が中身を見せて「はい」を待ってから行います。依頼を使うと、案件IDなど必要なものを聞かれます。
 
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引数>
-```
+| 依頼 | どこで | すること |
+|---|---|---|
+| `/setup` | ハーネスのリポジトリ | 初期セットアップ（既存システム、汎用ナレッジ、担当者名、NGワード）と診断 |
+| `/new-project` | ハーネスのリポジトリ | 案件のリポジトリを作る（EC・UI のベースにする場所も決める） |
+| `/systems` | どちらでも | 既存システムの場所を確かめる・変える（案件のリポジトリでは、その案件だけ） |
+| `/design-review` | 案件のリポジトリ | 設計書の点検 |
+| `/approve` | 案件のリポジトリ | 設計の承認（ゲート1） |
+| `/run` | 案件のリポジトリ | まとめ役を動かす（保留を直したあとの再開も同じ） |
+| `/complete` | 案件のリポジトリ | 完了確認と main への merge（ゲート2） |
+| `/knowledge`、`/team-map`、`/apply-knowledge` | 案件のリポジトリ | ナレッジとチームの地図の提案と反映（後でまとめて） |
+| `/next` | 案件のリポジトリ | 状況と次にすること |
+| `/update-harness` | ハーネスのリポジトリ | 案件のリポジトリのハーネスを新しい版にする |
 
 流れと人の出番を図で見るときは、利用ガイド（`user-guide.html`。ブラウザで開く）を使ってください。
 
 ![1案件の流れと人の出番](images/project-flow.svg)
 
 > [!TIP]
-> 迷ったら `tools/status.ps1` を実行するか、Copilot に「次は何をすればいい？」と聞いてください（`harness-guide` Skill が案内します）。
+> 迷ったら Copilot Chat で `/next` を使うか、「次は何をすればいい？」と聞いてください（`harness-guide` Skill が案内します）。
 
 ## 1. 役割
 
 | 役割 | 担当 | 主にすること |
 |---|---|---|
-| 人（担当者） | 設計、判断、確認 | 設計書を書いて承認する。まとめ役を実行する。保留のタスクを判断する。完了確認と main への merge、ナレッジの判定 |
-| まとめ役（`run-project.ps1`） | 進行 | 影響調査からタスク分解、実装、レビュー、統合までを、エージェントを呼び出して進める |
+| 人（担当者） | 設計、判断、確認 | 設計書を書いて承認する。まとめ役を動かす。保留のタスクを判断する。完了確認と main への merge、ナレッジの判定。どれも Copilot Chat の依頼で頼む |
+| operator（操作役） | 窓口 | 人が依頼（`/setup` など）で頼んだ操作を、決まったスクリプトで行う。承認と merge は「はい」を待ってから。直接編集できるのは `.harness/` だけ |
+| まとめ役（`/run`。裏は `run-project.ps1`） | 進行 | 影響調査からタスク分解、実装、レビュー、統合までを、エージェントを呼び出して進める |
 | planner（上位モデル） | 計画 | 設計書の点検、影響調査（対象ファイルの一覧）、タスク分解、結合テスト項目の作成、ナレッジ取り込みの提案。編集できるのは `tasks/`（レビュー結果を除く）、`knowledge/inbox/`、`knowledge/projects/` だけ |
 | implementer（実装モデル） | 実装 | タスクの worktree で、そのタスクの「修正するファイル」（`02_変更後` の下）だけを直す。`tools/run-checks.ps1` で独自Lint・ソースの形式の注意を確かめる（止めない） |
 | reviewer（上位モデル） | レビュー | 受け入れ条件、過去の指摘、コンパイルの整合で diff をレビューし、結果を `tasks/reviews/<タスクID>.md` に書く |
@@ -44,18 +54,18 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 
 | # | 工程 | 人 | エージェント・スクリプト | 終わりの条件 |
 |---|---|---|---|---|
-| 1 | 案件の開始 | `new-project.ps1` | - | 統合ブランチ、ひな形、変更前後のフォルダがある |
-| 2 | 設計 | 設計書HTMLを書く | planner が点検 | `check-design.ps1` が通り、指摘に対応済み |
-| 3 | **設計の承認** | できた設計項目から `approve-design.ps1` で承認する（全部そろわなくてよい） | - | 承認済みの設計項目がある |
-| 4 | まとめ役の実行 | `run-project.ps1` を実行する（チャットなら決まった依頼を順に使う：3.4） | 以下の 5〜10 を、承認済みの設計項目について自動で進める | 終了時に結果と人がすることを表示 |
+| 1 | 案件の開始 | `/new-project` | - | 統合ブランチ、ひな形、変更前後のフォルダがある |
+| 2 | 設計 | 設計書HTMLを書き、`/design-review` で点検を頼む | planner が点検 | `check-design.ps1` が通り、指摘に対応済み |
+| 3 | **設計の承認** | できた設計項目から `/approve` で承認する（全部そろわなくてよい） | - | 承認済みの設計項目がある |
+| 4 | まとめ役 | `/run` で動かす（1工程ずつなら決まった依頼を順に使う：3.4） | 以下の 5〜10 を、承認済みの設計項目について自動で進める | 終了時に結果と人がすることを返す |
 | 5 | 影響調査 | - | planner が既存システムのソース全体を調べ、`tasks/<案件ID>-files.md` に追記する | 承認済みの項目がすべて一覧にある |
 | 6 | コピー | - | `copy-sources.ps1` が `01_変更前` と `02_変更後` にコピー | コピーを commit |
 | 7 | タスク分解・結合テスト項目 | - | planner | `check-tasks.ps1` と `check-it.ps1` が通る |
 | 8 | 実装 | - | implementer（全タスク同時） | `run-checks.ps1` の注意を確かめ、commit |
 | 9 | レビュー | - | reviewer（全タスク同時）。差し戻しは2回まで直させる | 判定が「合格」 |
 | 10 | 統合 | - | `integrate-tasks.ps1` → 次のウェーブへ | すべてのタスクが「完了」か「保留」 |
-| 11 | **完了確認** | `check-complete.ps1 -Report -Merge` | - | 結果が「完了」で、main に merge 済み |
-| - | ナレッジ（後でまとめて） | 提案を判定して反映 | planner が提案 | `apply-knowledge.ps1 -Commit` |
+| 11 | **完了確認** | `/complete` で結果を見て、「はい」で merge | - | 結果が「完了」で、main に merge 済み |
+| - | ナレッジ（後でまとめて） | 提案を判定し、`/apply-knowledge` で反映 | planner が提案（`/knowledge`） | 汎用ナレッジに反映済み |
 
 ### ファイルの置き場所
 
@@ -81,35 +91,23 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 
 ### 3.1 案件の開始
 
-1案件＝1リポジトリです。PCごとの準備（汎用ナレッジ、既存システムの登録など）は、ハーネスのリポジトリで1回だけ行っておきます（「6. 導入と更新」）。
+1案件＝1リポジトリです。PCごとの準備（汎用ナレッジ、既存システムの登録など）は、ハーネスのリポジトリで `/setup` を使って1回だけ行っておきます（「6. 導入と更新」）。
 
-案件を始めるときは、ハーネスのリポジトリで次を実行します。
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects
-```
+案件を始めるときは、ハーネスのリポジトリを VS Code で開き、Copilot Chat で `/new-project` を使います。案件ID（例：P-2026-07）、案件名、作る場所（例：`C:\dev\projects`）を聞かれ、既定の既存システムの場所が一覧で出ます。
 
 - `C:\dev\projects\P-2026-07` に案件のリポジトリができ、ハーネスが入ります
 - ハーネスのリポジトリの `.harness/config.json`（汎用ナレッジ、既存システムの場所の既定、エージェントの呼び出し）と `.harness/ng-words.txt` がコピーされ、Git のフックが有効になります
-- 案件ごとにベースにする既存システムの場所が違うときは、`-System 'EC=C:\src\EC_v3.2,UI=D:\repos\product-ui_v3.2'` のように指定します。指定した名前だけ既定の場所を置き換え、言語は既定のものを引き継ぎます（`UI=<場所>|csharp` で言語も指定できる）。フォルダがまだなくても注意だけで進みます
-- この案件で使う場所は案件のリポジトリの `.harness/config.json` に入り、フック（元のソースを守る）とコピー（`01_変更前`）はこの場所を使います。`tools/status.ps1` で確かめられ、途中で変えるときは案件のリポジトリで `tools/add-system.ps1 -Name EC -Path <場所>` を実行します
+- 案件ごとにベースにする既存システムの場所が違うときは、聞かれたときに、違うものだけ場所を答えます（例：EC は `C:\src\EC_v3.2`）。答えた名前だけ既定の場所を置き換え、言語は既定のものを引き継ぎます（言語も変えるなら一緒に答える）。フォルダがまだなくても注意だけで進みます
+- この案件で使う場所は案件のリポジトリの `.harness/config.json` に入り、フック（元のソースを守る）とコピー（`01_変更前`）はこの場所を使います。`/next` の状況に表示され、途中で変えるときは案件のリポジトリで `/systems` を使います
 - 統合ブランチ `release/P-2026-07` に切り替わり、設計書、タスク定義、結合テスト項目、対象ファイルの一覧、案件MDのひな形と、`01_変更前`・`02_変更後` のフォルダができます
 - 以降の作業は、案件のリポジトリを VS Code で開き、この統合ブランチで行います
 
 ### 3.2 設計と設計の承認
 
 1. 設計書HTMLを書きます。ルールは `.github/instructions/design-html.instructions.md` にあります（設計項目ごとに `<section id="DD-001" data-from="BD-001">`、1行に1要素）
-2. 書き方をチェックします
-   ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-design.ps1 -Path docs/design/P-2026-07.html
-   ```
-3. planner に点検を依頼します（例：「docs/design/P-2026-07.html を点検して」）
-4. 指摘に対応するか、保留の理由を記録します
-5. **設計の承認**：問題がない設計項目から承認します。承認したときの内容が設計書に記録され、commit されます
-   ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/approve-design.ps1 -Path docs/design/P-2026-07.html -Items DD-001,DD-002
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/approve-design.ps1 -Path docs/design/P-2026-07.html -All   # 全部を承認する
-   ```
+2. Copilot Chat で `/design-review` を使い、点検を頼みます（書き方のチェックと、過去の指摘を使った点検の結果が返る）
+3. 指摘に対応するか、保留の理由を記録します
+4. **設計の承認**：`/approve` を使います。設計項目ごとの状態（承認済み / 変更あり / 未承認）が一覧で出るので、承認する項目（例：DD-001,DD-002、または「全部」）を答え、確認に「はい」と答えます。承認したときの内容が設計書に記録され、commit されます
 
 仕様が出そろう前でも、承認済みの設計項目から影響調査・タスク分解・実装に進めます。残りの項目は、承認したらまとめ役をもう一度実行すれば、その項目から追加で進みます。完了確認は、すべての設計項目が承認済みになるまで通りません。
 
@@ -119,16 +117,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-0
 #### 承認したあとで設計が変わったとき
 
 1. 設計書を直すと、その項目は「変更あり」（未承認と同じ扱い）になります。まとめ役や `/plan` の最初に実行される `sync-design.ps1 -Mark` が、その項目のタスクを「要確認」にします（元の状態は「確認前の状態」に残ります）。要確認のタスクと、それを待つタスクは進みません
-2. 変更を確かめて、その項目を `approve-design.ps1` で承認し直します
-3. まとめ役をもう一度実行する（またはチャットで `/design-change`）と、planner が要確認のタスクを見直します。完了していないタスクは直し、完了したタスクにさらに修正が要るときは、追加のタスクを作ります。見直したタスクは `sync-design.ps1 -Confirm` で元の状態に戻ります
+2. 変更を確かめて、その項目を `/approve` で承認し直します
+3. `/run` でまとめ役をもう一度動かす（1工程ずつなら `/design-change`）と、planner が要確認のタスクを見直します。完了していないタスクは直し、完了したタスクにさらに修正が要るときは、追加のタスクを作ります。見直したタスクは `sync-design.ps1 -Confirm` で元の状態に戻ります
 
-### 3.3 まとめ役の実行
+### 3.3 まとめ役を動かす
 
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-2026-07.md
-```
+Copilot Chat で `/run` を使い、案件IDを答えます。時間がかかるので、操作役がターミナルで終わるまで待ち、最後に結果と次にすることをまとめて返します。
 
-まとめ役は、次の順に進めます。途中で止まったり、保留のタスクを直したり、設計項目を追加で承認したりしたあとは、同じコマンドをもう一度実行すれば続きから進みます。エージェントへの依頼は、チャットと同じ決まった依頼（`.github/prompts/`）の文面です。
+まとめ役は、次の順に進めます。途中で止まったり、保留のタスクを直したり、設計項目を追加で承認したりしたあとは、もう一度 `/run` を使えば続きから進みます。エージェントへの依頼は、チャットと同じ決まった依頼（`.github/prompts/`）の文面です。
 
 0. **設計の変更**：承認後に変わった設計項目のタスクを「要確認」にします。承認し直された項目のタスクは、planner に見直させます（「3.2 承認したあとで設計が変わったとき」）
 1. **影響調査**：承認済みの設計項目のうち、対象ファイルの一覧にまだない項目について、planner が設計書と既存システムのソース全体から影響箇所を調べて追記します。最初に、過去の案件の影響調査の記録とチームの担当範囲を確かめます（「3.7 チームの担当範囲と影響調査の記録」）
@@ -140,7 +136,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
    - reviewer を全タスク同時に動かし、`tasks/reviews/<タスクID>.md` に判定を書かせる。ビルドしないので、コンパイルの整合（型・include・シグネチャ・呼び出し元）もレビューで確かめる
    - 差し戻しは implementer に直させ、もう一度レビューする（直すのは2回まで）
    - 合格したタスクを統合し、次のウェーブに進む
-6. **結果**：タスクの内訳、エージェントの呼び出し回数、完了確認の結果、人がすることを表示します
+6. **結果**：タスクの内訳、エージェントの呼び出し回数、完了確認の結果、人がすることを返します
 
 エージェントが失敗（終了コードが 0 以外、または時間切れ）して何も変わっていないときは、利用の制限や通信のエラーに備えて、少し待って（既定 60 秒）同じ依頼を1回だけやり直します。
 
@@ -150,11 +146,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
 - implementer が commit しなかった
 - 差し戻しを2回直しても合格しない、またはレビューの判定が「人に確認」
 
-保留のタスクは、エスカレーション票を読んで、タスクの worktree で人が直すか、タスクを分け直します。直したら、次のように再開します。状態を「実装中」に戻し、差し戻しの回数・古いレビュー結果・エスカレーション票を片付けてから、レビューから続けます（人が直した commit もレビューを通ります）。
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-2026-07.md -Retry T-003
-```
+保留のタスクは、エスカレーション票を読んで、タスクの worktree で人が直すか、タスクを分け直します。直したら、`/run` を使い「T-003 を続きから」と伝えて再開します。状態を「実装中」に戻し、差し戻しの回数・古いレビュー結果・エスカレーション票を片付けてから、レビューから続けます（人が直した commit もレビューを通ります）。
 
 エージェントの出力は `.harness/agent-logs/` に、呼び出しの記録は `tasks/metrics/<案件ID>-agents.csv` に残ります。コピーしたファイルのコピー元・更新日時・SHA256 は `01_変更前/コピー記録.csv` に残ります（既存システムに戻すときに、コピーした後に既存システム側が変わっていないかを確かめるため）。
 
@@ -174,11 +166,11 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
 | 5 | 案件のリポジトリ | `/start-wave` | 実行できるタスクの worktree を作る |
 | 6 | 各タスクの worktree（VS Code の別ウィンドウ） | `/implement` | 1タスクの実装（差し戻しの修正も同じ依頼） |
 | 7 | 案件のリポジトリ | `/review` | レビューと判定 |
-| 8 | ターミナル（人） | `integrate-tasks.ps1 -Path tasks/P-2026-07.md` | 合格したタスクの統合。残りがあれば 5 に戻る |
+| 8 | 案件のリポジトリ | `/integrate` | 合格したタスクの統合。残りがあれば 5 に戻る |
 | - | 案件のリポジトリ | `/design-change` | 設計の変更で「要確認」になったタスクの見直し |
 | - | 案件のリポジトリ | `/next` | 状況と、次に使う依頼の表示 |
 
-- 依頼は、エージェント（planner / implementer / reviewer）が決まっています。依頼の手順の最後に `tools/save-step.ps1` が動き、工程・依頼の版・モデル・ハーネスの版を `tasks/metrics/<案件ID>-agents.csv` に記録し、その工程の成果を決まった件名で commit します
+- 依頼は、エージェント（planner / implementer / reviewer。`/integrate` などの操作は operator）が決まっています。依頼の手順の最後に `tools/save-step.ps1` が動き、工程・依頼の版・モデル・ハーネスの版を `tasks/metrics/<案件ID>-agents.csv` に記録し、その工程の成果を決まった件名で commit します
 - 順番を飛ばしても止まりません。各工程のチェック（承認、一覧、`check-tasks.ps1`）が注意を出すので、それを見て判断します
 - 差し戻しは、まとめ役と同じく2回まで直します。3回目になるとき、または直すのにタスクの範囲を超える変更が要るときは、reviewer が「人に確認」にします
 - まとめ役の実行中は、同じ案件をチャットで進めないでください（記録と commit が止まります）
@@ -186,11 +178,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/
 
 ### 3.5 完了確認
 
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tasks/P-2026-07.md -Report -Merge
-```
-
-次の7項目をまとめて確認し、すべて満たせば「完了」です。
+Copilot Chat で `/complete` を使い、案件IDを答えます。次の7項目の結果（○ / × / △）が返るので、見て判断し、「main に merge しますか？」に「はい」と答えると merge します。すべて満たせば「完了」です。
 
 | # | 確認項目 |
 |---|---|
@@ -202,21 +190,18 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tas
 | 6 | すべての詳細設計に、完了したタスクと結合テスト項目が対応している |
 | 7 | 参考（△）：`01_変更前` から変わった `02_変更後` の行の、独自Lintの注意と、文字コード・改行・`.c`・`.cpp` の修正箇所が修正コメントで囲まれている |
 
-- `-Report`：結果と独自Lint・ソースの形式の出力を `tasks/P-2026-07-complete.md` に残します
-- `-Merge`：結果を commit し、未完了の項目があっても人の判断として統合ブランチを main に merge します。main が先に進んでいて競合したときは、merge を取り消して止まります（「4. 困ったとき」を参照）。merge したら、影響調査の記録を汎用ナレッジの `impact/<案件ID>.md` に残します（「3.7」）
-- 「未完了」のときは、× の項目と詳細が表示されます。直してからもう一度実行します
+- 結果と独自Lint・ソースの形式の出力は `tasks/P-2026-07-complete.md` に残ります
+- 「はい」と答えると、結果を commit し、未完了の項目があっても人の判断として統合ブランチを main に merge します。main が先に進んでいて競合したときは、merge を取り消して止まります（「4. 困ったとき」を参照）。merge したら、影響調査の記録を汎用ナレッジの `impact/<案件ID>.md` に残します（「3.7」）
+- 「未完了」のときは、× の項目と詳細が返ります。直してからもう一度 `/complete` を使います
 
 ### 3.6 ナレッジの取り込み（後でまとめて）
 
 作業を止めるゲートではありません。案件の区切りで、まとめて行います。
 
 1. 案件MD（`knowledge/projects/P-2026-07.md`）に指摘を書きます（planner に下書きさせてもよい）
-2. planner に提案を依頼します（例：「knowledge/projects/P-2026-07.md からナレッジの取り込みを提案して」）。`knowledge/inbox/KP-xxxx.md` ができます
+2. `/knowledge` で planner に提案を頼みます。`knowledge/inbox/KP-xxxx.md` ができます
 3. 候補ごとに「判定」（承認 / 修正承認 / 却下）と「コメント」を記入します
-4. 反映します
-   ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-knowledge.ps1 -Path knowledge/inbox/KP-0001.md -Commit
-   ```
+4. `/apply-knowledge` で反映します（判定が空の候補があれば、どこかを教えてくれる。反映の前に「はい」を聞かれる）
    - 承認した指摘は、すべて汎用ナレッジに `G-xxxx` として登録されます（1案件＝1リポジトリなので、次の案件に引き継ぐため）。「共有」欄（汎用 / 客先固有）は属性として残ります
    - 却下した候補は、汎用ナレッジの `rejected.md` に残ります
    - 昇格の提案（Lintルール化など）が承認されたら、汎用ナレッジの `lint/rules/` と `lint/tests/` に追加して commit します
@@ -244,42 +229,38 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tas
 
 地図は、最初は planner が下書きし、人が直して反映します。案件がいくつか終わるたびに見直します。
 
-1. planner に依頼します（例：「過去の影響調査の記録から、チームの地図の下書きを作って」）。`knowledge/inbox/team-scope-draft.json` と `knowledge/inbox/team-features-draft.md` ができます
+1. `/team-map` で planner に下書きを頼みます。`knowledge/inbox/team-scope-draft.json` と `knowledge/inbox/team-features-draft.md` ができます
 2. 下書きを確かめて直します。範囲を狭める変更は見落としにつながるので、特に確かめます
-3. 反映します（形式をチェックし、汎用ナレッジに commit して、チームの instructions を作り直します）
-   ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-team-profile.ps1 -Path knowledge/inbox/team-scope-draft.json
-   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-team-profile.ps1 -Path knowledge/inbox/team-features-draft.md
-   ```
+3. `/apply-knowledge` で反映します（形式をチェックし、汎用ナレッジに commit して、チームの instructions を作り直します）
 
-調べすぎ・後から追加の件数は `tools/report-metrics.ps1` で見られます。調べすぎが多ければ地図の対象外や他チームの範囲を、後から追加が多ければ機能の索引の関連ファイルを見直します。
+調べすぎ・後から追加の件数は、Copilot Chat で「この案件の測定結果を見せて」と頼むと見られます（裏は `tools/report-metrics.ps1`）。調べすぎが多ければ地図の対象外や他チームの範囲を、後から追加が多ければ機能の索引の関連ファイルを見直します。
 
 ## 4. 困ったとき
 
 | 状況 | すること |
 |---|---|
 | チェックの注意が消えない | 止まらないので、直さない注意は理由をレビューか commit に書く。タスクの範囲では直せないときは、implementer がエスカレーション票を書き、まとめ役が保留にする |
-| レビューの判定が「人に確認」 | 直すのに、タスクの「修正するファイル」以外の変更・設計書の変更・受け入れ条件の変更が要るか、差し戻しが3回目になった。implementer では直せないので、planner にタスクを分け直させるか（受け入れ条件・修正するファイルの見直し）、人が引き取る。直したら `-Retry` |
-| 人がタスクを引き取って直した | 人の修正も、同じ流れを通す。タスクの worktree で直して `run-checks.ps1` を実行し、commit してから `run-project.ps1 -Retry T-xxx` で再開する（レビューから続く） |
-| まとめ役が止まった・保留が出た | 表示された「次にすること」と `.harness/agent-logs/` を見る。直したら `run-project.ps1` をもう一度実行する（保留のタスクは `-Retry`） |
-| 対象ファイルが足りなかった | `tasks/<案件ID>-files.md` に追記して `run-project.ps1` を再実行する（足したファイルだけがコピーされる） |
+| レビューの判定が「人に確認」 | 直すのに、タスクの「修正するファイル」以外の変更・設計書の変更・受け入れ条件の変更が要るか、差し戻しが3回目になった。implementer では直せないので、planner にタスクを分け直させるか（受け入れ条件・修正するファイルの見直し）、人が引き取る。直したら `/run` で「T-xxx を続きから」と頼む |
+| 人がタスクを引き取って直した | 人の修正も、同じ流れを通す。タスクの worktree で直して commit し、`/run` で「T-xxx を続きから」と頼む（レビューから続く。注意の確認もレビューで行う） |
+| まとめ役が止まった・保留が出た | 返ってきた「次にすること」と `.harness/agent-logs/` を見る。直したら `/run` をもう一度使う（保留のタスクは「T-xxx を続きから」） |
+| 対象ファイルが足りなかった | `tasks/<案件ID>-files.md` に追記して `/run` をもう一度使う（足したファイルだけがコピーされる） |
 | 「修正するファイル」以外の編集が必要と止まった（フック） | planner にタスクの分け直しを依頼する（修正するファイルの追加、または別タスク化）。`check-tasks.ps1` が通れば、そのまま続けられる |
-| 承認した設計書を直したい（仕様変更） | 設計書を直して commit し、`approve-design.ps1` で承認し直してから、まとめ役をもう一度実行する（チャットなら `/design-change`）。その項目のタスクは「要確認」で止まっていて、planner が見直す（「3.2 承認したあとで設計が変わったとき」） |
-| 統合で競合した | まとめ役は、そのタスクを保留にする（ほかのタスクは続ける）。タスクの worktree で統合ブランチを取り込み、競合を直して commit してから `run-project.ps1 -Retry T-xxx` で再開する |
+| 承認した設計書を直したい（仕様変更） | 設計書を直して commit し、`/approve` で承認し直してから、`/run` をもう一度使う（1工程ずつなら `/design-change`）。その項目のタスクは「要確認」で止まっていて、planner が見直す（「3.2 承認したあとで設計が変わったとき」） |
+| 統合で競合した | まとめ役は、そのタスクを保留にする（ほかのタスクは続ける）。タスクの worktree で統合ブランチを取り込み、競合を直して commit してから `/run` で「T-xxx を続きから」と頼む |
 | 「まとめ役がすでに動いています」と言われる | 同じ案件のまとめ役が動いている。終わるのを待つ。動いていないのに出るときは、`.harness/run-project.lock` を消す（まとめ役の実行中は、チャットの依頼の記録と commit も止まる） |
 | 複数の案件が同じファイルを変更している | 先に完了確認した案件から main に merge する。後の案件は、統合ブランチに main を取り込み、競合を直してから完了確認をやり直す |
-| 完了確認の `-Merge` で競合した | 統合ブランチに main を取り込んで競合を直し、commit してから、もう一度完了確認をする |
+| 完了確認の merge で競合した | 統合ブランチに main を取り込んで競合を直し、commit してから、もう一度 `/complete` を使う |
 | 「文字コードが変わっています」「改行コードが変わっています」と言われる | エージェントがファイルを別の文字コード・改行で保存し直している。元の文字コード（Shift_JIS など）と改行で保存し直す。繰り返すなら、エディタやエージェントの保存の設定を確認する |
 | 「修正コメントの外で変更されています」と言われる | `.c`・`.cpp` の修正箇所を、`lint/change-marker.json` の書式で囲む。書式が現場と違うなら、`lint/change-marker.json` を直す |
 | 変更していない行の注意が気になる | このタスクの範囲外。必要なら別タスクにする。独自Lintは `01_変更前` から変わった行だけを見るので、既存の違反は出ない |
 | フックが想定外の操作を止める・止めない | `.harness/config.json` に `"hookLog": true` を書いて記録し、ハーネスの保守担当に `.harness/hook-log.jsonl` を見せる |
-| スクリプトがエラーになる | `tools/doctor.ps1` で環境を診断する |
+| スクリプトがエラーになる | ハーネスのリポジトリで `/setup` を使う（最初に環境を診断し、直し方を返す）。案件のリポジトリでは「環境を診断して」と頼む |
 
 ## 5. 調整（チューニング）
 
 実環境では、次のサイクルでハーネスを調整します。ハーネスの変更も、コードと同じ流れ（ブランチ → レビュー）で行い、commit の件名は `[HARNESS]` にします。
 
-1. `tools/report-metrics.ps1` で、注意なし率・平均再実行回数・保留数を見る
+1. Copilot Chat で「この案件の測定結果を見せて」と頼み（裏は `tools/report-metrics.ps1`）、注意なし率・平均再実行回数・保留数を見る
 2. 数字が悪いタスクのエスカレーション票やレビュー結果を読み、原因を分類する
    - タスクが大きすぎる → task-breakdown Skill の粒度の書き方を直す
    - 同じ種類の指摘が繰り返される → ナレッジに登録し、Lint ルールに昇格させる
@@ -288,7 +269,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tas
 
 ## 6. 導入と更新
 
-PCごとに1回、ハーネスのリポジトリで設定ファイル `.harness/config.json` を書きます（ひな形は `templates/harness-config.json`）。既存システムごとの場所と言語、汎用ナレッジの場所、担当者の名前を書くだけです。足りないものがあっても止めずに注意を出します。
+PCごとに1回、ハーネスのリポジトリを VS Code で開き、Copilot Chat で `/setup` を使います。既存システムごとの名前・場所・言語、汎用ナレッジの場所、担当者の名前、NGワードを聞かれるので答えるだけです。最初と最後に環境を診断し、足りないものと直し方を返します（何があっても止めません）。静的解析はハーネスでは使わないので、ツールを入れなくても進められます。
+
+答えは `.harness/config.json`（ひな形は `templates/harness-config.json`）と `.harness/ng-words.txt` に入ります。直接書いてもかまいません。
 
 ```json
 {
@@ -301,13 +284,15 @@ PCごとに1回、ハーネスのリポジトリで設定ファイル `.harness/
 }
 ```
 
-コマンドで書くこともできます（`tools/add-system.ps1 -Name UI -Path <フォルダ> -Lang csharp`、`tools/init-shared-knowledge.ps1 -Path <フォルダ>`、`tools/set-author.ps1 -Name <名前>`）。`tools/doctor.ps1` で、足りないものと直し方を確かめられます。静的解析はハーネスでは使わないので、ツールを入れなくても進められます。ハーネスのリポジトリの設定は既定として `new-project.ps1 -Dir` で案件のリポジトリにコピーされ、`-System` で案件ごとの既存システムの場所に置き換えられます（「2. 案件の開始」）。案件の途中で変えるときは、案件のリポジトリで `add-system.ps1` を実行します。
+ハーネスのリポジトリの設定は、`/new-project` で案件のリポジトリにコピーされ、案件の既定になります。案件ごとの既存システムの場所は `/new-project` で聞かれたときに答え（「3.1 案件の開始」）、途中で変えるときは案件のリポジトリで `/systems` を使います。
 
-| 作業 | コマンド（ハーネスのリポジトリで実行） |
+| 作業 | Copilot Chat で使う依頼（ハーネスのリポジトリで） |
 |---|---|
-| 案件のリポジトリを作る | `tools/new-project.ps1 -Id <案件ID> -Name <案件名> -Dir <作業フォルダ> [-System '<名前>=<場所>,...']` |
-| 既存のリポジトリに入れる | `tools/install-harness.ps1 -Target <リポジトリ>` |
-| 新しい版に更新する | `tools/install-harness.ps1 -Target <案件のリポジトリ> -Update` |
+| 初期セットアップ・設定の変更・診断 | `/setup` |
+| 案件のリポジトリを作る | `/new-project` |
+| 新しい版に更新する | `/update-harness` |
+
+裏で動くスクリプトは `tools/README.md`（導入先では `tools/README.md`）にあります。ハーネスを直す人以外は、直接実行する必要はありません。
 
 実機での確認項目は `docs/harness/verification.md` にあります。
 

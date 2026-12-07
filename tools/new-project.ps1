@@ -57,7 +57,7 @@ function Set-ProjectSystems {
         Write-Output ("この案件の既存システム：{0} = {1}{2}{3}" -f $r.Name, $r.Path, $(if ($r.Lang) { "（$($r.Lang)）" } else { '' }), $(if ($r.Exists) { '' } else { '　注意: フォルダがまだありません' }))
     }
     $list = Get-SystemList $RepoRoot
-    if ($list.Count -eq 0) { Write-Output '注意: 既存システムの場所がありません。-System で指定するか、案件のリポジトリで tools/add-system.ps1 を実行してください。' }
+    if ($list.Count -eq 0) { Write-Output '注意: 既存システムの場所がありません。案件のリポジトリで /systems を使って指定してください。' }
     elseif ($systemSpecs.Count -eq 0) {
         foreach ($x in $list) { Write-Output ("この案件の既存システム（既定のまま）：{0} = {1}{2}" -f $x.Name, $x.Path, $(if ($x.Lang) { "（$($x.Lang)）" } else { '' })) }
     }
@@ -139,10 +139,9 @@ if (-not $NoCommit) {
     if ($LASTEXITCODE -ne 0) { Write-Output 'commit に失敗しました。'; exit 1 }
 }
 Write-Output ''
-Write-Output "統合ブランチ $release を作りました。次の手順："
-Write-Output "  0. 既存システムのソースの場所を登録する（PCごとに1回）：tools/add-system.ps1 -Name <システム名> -Path <フォルダ>"
-Write-Output "  1. $designRel に設計を書く（人）→ tools/check-design.ps1 でチェック → planner に点検を依頼（/design-review）"
-Write-Output "  2. できた設計項目から承認する（設計の承認）：tools/approve-design.ps1 -Path $designRel -Items DD-001,…（全部なら -All）"
-Write-Output "  3. tools/run-project.ps1 -Path tasks/$Id.md で、承認済みの項目の影響調査から統合までを自動で進める（チャットなら /impact → /plan → /it → /start-wave → /implement → /review）"
-Write-Output "  4. tools/check-complete.ps1 -Path tasks/$Id.md -Report -Merge（完了確認）"
+Write-Output "統合ブランチ $release を作りました。次の手順（案件のリポジトリを VS Code で開き、Copilot Chat で頼む）："
+Write-Output "  1. $designRel に設計を書き、/design-review で点検を頼む"
+Write-Output "  2. できた設計項目から /approve で承認する（設計の承認）"
+Write-Output "  3. /run で、承認済みの項目の影響調査から統合までを自動で進める（1工程ずつなら /impact → /plan → /it → /start-wave → /implement → /review → /integrate）"
+Write-Output "  4. /complete で完了確認をし、main に merge する"
 exit 0

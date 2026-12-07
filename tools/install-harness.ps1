@@ -98,10 +98,8 @@ Write-Output ("コピー {0} 件、置き換え {1} 件、既にあるため残�
 foreach ($k in ($kept | Select-Object -First 15)) { Write-Output "  残した: $k" }
 if ($kept.Count -gt 15) { Write-Output "  …ほか $($kept.Count - 15) 件" }
 Write-Output ''
-Write-Output '次の手順（対象のリポジトリで実行する）：'
-Write-Output '  1. pwsh -NoProfile -ExecutionPolicy Bypass -File tools/install-hooks.ps1'
-Write-Output '  2. pwsh -NoProfile -ExecutionPolicy Bypass -File tools/init-shared-knowledge.ps1 -Path <汎用ナレッジのフォルダ>'
-Write-Output '  3. .github/copilot-instructions.md を対象システムに合わせて書く'
-Write-Output '  4. pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1   （環境の診断）'
-Write-Output '  5. 追加されたファイルを commit する（件名は [HARNESS] …）'
+Write-Output '次の手順（対象のリポジトリを VS Code で開き、Copilot Chat で頼む）：'
+Write-Output '  1. /setup で、このPCの設定（既存システム、汎用ナレッジ、担当者名、NGワード）と診断をする'
+Write-Output '  2. .github/copilot-instructions.md を対象システムに合わせて書く'
+Write-Output '  3. 追加されたファイルを commit する（件名は [HARNESS] …）'
 exit 0

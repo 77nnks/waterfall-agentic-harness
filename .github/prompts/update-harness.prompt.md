@@ -1,0 +1,13 @@
+---
+description: 案件のリポジトリのハーネスを、新しい版に更新する
+agent: operator
+---
+操作: update-harness
+
+案件のリポジトリのハーネスを、このハーネスのリポジトリの版に更新してください。ハーネスのリポジトリで行います。
+
+- 更新する案件のリポジトリ：${input:target:案件のリポジトリのフォルダ（例：C:\dev\projects\P-2026-07）}
+
+1. `tools/install-harness.ps1 -Target <案件のリポジトリ> -Update` を実行する
+2. 更新したもの、案件で書き換えていたので残したもの（lint/change-marker.json など）をまとめる
+3. 案件のリポジトリを VS Code で開き直し、`/next` で状況を確かめるよう案内する

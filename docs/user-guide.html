@@ -46,9 +46,10 @@ nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--hum);outline:no
     <li class="h"><b>ゲート1：設計の承認</b><span>できた設計項目から承認する。承認済みの項目から先に進める</span></li>
     <li class="h"><b>ゲート2：完了確認</b><span>状況と注意を見て、人の判断で main に merge</span></li>
     <li><b>その間は止めない</b><span>注意を出しながら、まとめ役かチャットの決まった依頼で進む</span></li>
+    <li><b>コマンドは打たない</b><span>操作は Copilot Chat の依頼（/setup、/approve など）で頼む</span></li>
   </ul>
   <nav class="scroll" aria-label="章">
-    <a href="#setup">新しい環境への導入</a><a href="#flow">1案件の流れ</a><a href="#stop">注意・保留が出たとき</a><a href="#commands">コマンド早見表</a><a href="#asks">チャットで進めるとき</a>
+    <a href="#setup">新しい環境への導入</a><a href="#flow">1案件の流れ</a><a href="#stop">注意・保留が出たとき</a><a href="#commands">依頼の早見表</a><a href="#asks">1工程ずつ進めるとき</a>
   </nav>
 </div></header>
 
@@ -65,92 +66,75 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
 </style>
 <section class="band" id="setup"><div class="wrap">
   <h2>新しい環境への導入</h2>
-  <p>新しいPCでは、ハーネスのリポジトリを手元に置き、PCごとの設定を1回だけ行います。以前の環境があるときは、汎用ナレッジのフォルダと NGワードを持ち込みます。</p>
-  <figure><img src="images/setup.svg" alt="新しい環境への導入の手順図：前提のツール、ハーネスの取得、汎用ナレッジ、既存システムの登録、担当者名とNGワード、モデルID、診断、案件ごとの new-project"><figcaption>マゼンタの枠が人の作業、白い枠が以前の環境から持ち込むときの作業です。</figcaption></figure>
+  <p>新しいPCでは、ハーネスのリポジトリを手元に置き、Copilot Chat の <code>/setup</code> で PCごとの設定を1回だけ行います。人は PowerShell のコマンドを打ちません。依頼を受けた操作役（operator）が、裏で決まったスクリプトを実行します。</p>
+  <figure><img src="images/setup.svg" alt="新しい環境への導入の手順図：前提のツール、ハーネスの取得、VS Code で開いて /setup、/setup が聞くこと、モデルID、診断の結果、案件ごとの /new-project"><figcaption>マゼンタの枠が人の作業、白い枠が以前の環境から持ち込むときの作業です。</figcaption></figure>
 
   <h3>1. 前提のツール</h3>
   <p>Git for Windows、VS Code（GitHub Copilot）、PowerShell 7（<code>pwsh</code>）。まとめ役を使うなら Copilot CLI。静的解析（cppcheck など）とビルドはハーネスでは行わないので、入っていなくても進められます。</p>
 
   <h3>2. ハーネスを手元に置く</h3>
-  <p>GitHub に届く環境なら clone します。届かない環境では、届くPCで ZIP をダウンロードして持ち込み、展開してから <code>git init</code> と最初の commit をします。</p>
-  <div class="cmd"><pre>git clone https://github.com/77nnks/waterfall-agentic-harness.git C:\dev\waterfall-agentic-harness
-cd C:\dev\waterfall-agentic-harness</pre></div>
+  <p>GitHub に届く環境なら clone します（VS Code の「リポジトリのクローン」でもかまいません）。届かない環境では、届くPCで ZIP をダウンロードして持ち込み、展開してから <code>git init</code> と最初の commit をします。</p>
+  <div class="cmd"><pre>git clone https://github.com/77nnks/waterfall-agentic-harness.git C:\dev\waterfall-agentic-harness</pre></div>
 
-  <h3>3. 設定ファイルを1つ書く</h3>
-  <p><code>templates/harness-config.json</code> を <code>.harness/config.json</code> にコピーし、既存システムの場所と言語を書きます。EC と UI のように、場所も言語も違うシステムを並べて書けます。足りないものがあっても止めずに注意を出します。</p>
-  <div class="cmd"><pre>{
-  "systems": {
-    "EC": { "path": "C:/src/product/EC", "lang": "cpp" },
-    "UI": { "path": "D:/repos/product-ui", "lang": "csharp" }
-  },
-  "sharedKnowledge": "C:/dev/waterfall-knowledge",
-  "author": "&lt;担当者名&gt;"
-}</pre></div>
+  <h3>3. VS Code で開き、Copilot Chat で /setup</h3>
+  <p>ハーネスのリポジトリを VS Code で開き、Copilot Chat で <code>/setup</code> を使います。次のことを聞かれるので答えるだけです。最初と最後に環境を診断し、足りないものと直し方を返します。何があっても止めません。</p>
+  <div class="cmd"><pre>/setup</pre></div>
   <ol class="steps">
-    <li><code>systems</code>：既存システムごとの場所と言語（<code>cpp</code> / <code>c</code> / <code>csharp</code> / <code>other</code>）。読むだけで、エージェントの編集はフックで止めます</li>
-    <li><code>sharedKnowledge</code>：案件をまたいで引き継ぐ指摘の置き場所（任意）</li>
-    <li><code>author</code>：<code>.c</code>・<code>.cpp</code> の修正コメントに入れる名前（任意）</li>
-    <li>客先名など commit に含めてはいけない語は <code>.harness/ng-words.txt</code> に1行ずつ書きます（任意。ここだけは commit を止めます）</li>
-    <li><code>.github/agents/*.agent.md</code> の <code>model</code> を、使う環境のモデルIDに合わせます</li>
+    <li><b>既存システム</b>：名前（EC、UI など）、ソースの場所、言語（<code>cpp</code> / <code>c</code> / <code>csharp</code> / <code>other</code>）。場所も言語も違うシステムを並べられます。ここで答えるのは既定の場所で、案件ごとに変えられます</li>
+    <li><b>汎用ナレッジの置き場所</b>：案件をまたいで引き継ぐ指摘の置き場所（任意。なければ作る）</li>
+    <li><b>担当者の名前</b>：<code>.c</code>・<code>.cpp</code> の修正コメントに入れる名前（任意）</li>
+    <li><b>NGワード</b>：客先名など commit に含めてはいけない語（任意。ここだけは commit を止めます）</li>
   </ol>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/doctor.ps1</pre></div>
-  <p><code>doctor.ps1</code> は足りないものと直し方を表示します。何があっても止めません。</p>
+  <p>答えは <code>.harness/config.json</code> と <code>.harness/ng-words.txt</code> に入ります（Git には入りません）。エージェントのモデルIDは、VS Code で <code>.github/agents/*.agent.md</code> の <code>model</code> の行を編集し、補完に出る値に合わせます。</p>
 
   <h3>以前の環境から持ち込むもの</h3>
   <ul>
-    <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、設定ファイルの <code>sharedKnowledge</code> にその場所を書きます</li>
-    <li><b>NGワード</b>：<code>.harness/ng-words.txt</code> は Git に入らないので、手でコピーします</li>
-    <li><b>進行中の案件のリポジトリ</b>：ハーネスを新しい版にします。案件で書き換えた設定（<code>lint/change-marker.json</code> など）は残ります</li>
+    <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、<code>/setup</code> でその場所を答えます</li>
+    <li><b>NGワード</b>：<code>.harness/ng-words.txt</code> は Git に入らないので、コピーするか <code>/setup</code> で答えます</li>
+    <li><b>進行中の案件のリポジトリ</b>：ハーネスのリポジトリで <code>/update-harness</code> を使い、新しい版にします。案件で書き換えた設定（<code>lint/change-marker.json</code> など）は残ります</li>
   </ul>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/install-harness.ps1 -Target C:\dev\projects\P-2026-07 -Update</pre></div>
   <p class="note">以前の版（チェックで止める作り）は、ブランチ <code>archive/v1-full</code> に残しています。</p>
 </div></section>
 
 <section class="band" id="flow" style="background:var(--sea)"><div class="wrap">
   <h2>1案件の流れ</h2>
-  <p>人が止めて判断するのは2つのゲートだけです。まとめ役が動いている間は、保留が出たときだけ手を入れます。</p>
-  <figure><img src="images/project-flow.svg" alt="1案件の流れ：案件のリポジトリを作る、設計書を書く、ゲート1設計の承認、まとめ役を実行、自動で影響調査からコピー・タスク分解・実装・レビュー・統合、ゲート2完了確認、後でナレッジの判定"><figcaption>水色の点線の中は、まとめ役が自動で進めます。</figcaption></figure>
+  <p>人が止めて判断するのは2つのゲートだけです。まとめ役が動いている間は、保留が出たときだけ手を入れます。どの操作も Copilot Chat の依頼で頼みます。</p>
+  <figure><img src="images/project-flow.svg" alt="1案件の流れ：/new-project で案件のリポジトリを作る、設計書を書く、ゲート1 /approve で設計の承認、/run でまとめ役、自動で影響調査からコピー・タスク分解・実装・レビュー・統合、ゲート2 /complete で完了確認、後でナレッジの判定"><figcaption>水色の点線の中は、まとめ役が自動で進めます。</figcaption></figure>
 
-  <h3>① 案件のリポジトリを作る（ハーネスのリポジトリで実行）</h3>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects</pre></div>
-  <p>できた <code>C:\dev\projects\P-2026-07</code> を VS Code で開きます。以降はこのフォルダで実行します。</p>
-  <p>案件ごとにベースにする EC・UI の版（置き場所）が違うときは、<code>-System</code> で指定します。指定した名前だけ既定の場所を置き換え、言語は既定のものを引き継ぎます。この案件の場所は案件のリポジトリの設定に入り、<code>status.ps1</code> に表示されます。</p>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects -System 'EC=C:\src\EC_v3.2,UI=D:\repos\product-ui_v3.2'</pre></div>
-  <p>案件の途中で変えるときは、案件のリポジトリで <code>tools/add-system.ps1 -Name EC -Path &lt;場所&gt;</code> を実行します。ほかの案件には影響しません。</p>
+  <h3>① 案件のリポジトリを作る（ハーネスのリポジトリの Copilot Chat で）</h3>
+  <div class="cmd"><pre>/new-project</pre></div>
+  <p>案件ID（例：P-2026-07）、案件名、作る場所（例：<code>C:\dev\projects</code>）を聞かれます。続けて、既定の既存システムの場所が一覧で出るので、この案件でベースにする EC・UI の版（置き場所）が違うものだけ答えます。答えなかったものは既定の場所のまま、言語も既定を引き継ぎます。この案件の場所は案件のリポジトリの設定に入り、ほかの案件には影響しません。</p>
+  <p>できた <code>C:\dev\projects\P-2026-07</code> を VS Code で開きます。以降はこのフォルダの Copilot Chat で進めます。案件の途中で既存システムの場所を変えるときは <code>/systems</code> を使います。</p>
 
   <h3>② 設計書を書き、承認する（ゲート1）</h3>
-  <p><code>docs/design/P-2026-07.html</code> を書き、Copilot Chat で <code>/design-review</code> を使って点検を頼みます。指摘に対応した設計項目から承認します。承認したときの内容が設計書に残り、commit されます。</p>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-design.ps1 -Path docs/design/P-2026-07.html
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/approve-design.ps1 -Path docs/design/P-2026-07.html -Items DD-001,DD-002</pre></div>
-  <p>仕様が出そろう前でも、承認済みの項目から影響調査・タスク分解・実装に進めます。残りの項目は、承認してからまとめ役をもう一度実行すると追加で進みます。全部を承認するときは <code>-All</code> を付けます。</p>
-  <p class="note">承認したあとで設計項目を直すと、その項目のタスクは「要確認」になって止まります。確かめて承認し直してから、まとめ役をもう一度実行する（チャットなら <code>/design-change</code>）と、planner がタスクを見直します。</p>
+  <p><code>docs/design/P-2026-07.html</code> を書き、<code>/design-review</code> で点検を頼みます。指摘に対応したら <code>/approve</code> を使います。設計項目ごとの状態が一覧で出るので、承認する項目（例：DD-001,DD-002、または「全部」）を答え、確認に「はい」と答えます。承認したときの内容が設計書に残り、commit されます。</p>
+  <div class="cmd"><pre>/design-review
+/approve</pre></div>
+  <p>仕様が出そろう前でも、承認済みの項目から影響調査・タスク分解・実装に進めます。残りの項目は、承認してからもう一度 <code>/run</code> を使うと追加で進みます。</p>
+  <p class="note">承認したあとで設計項目を直すと、その項目のタスクは「要確認」になって止まります。確かめて <code>/approve</code> で承認し直してから <code>/run</code> を使う（1工程ずつなら <code>/design-change</code>）と、planner がタスクを見直します。</p>
 
-  <h3>③ まとめ役を実行する</h3>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-2026-07.md</pre></div>
-  <p>チェックの注意では止まらず、最後まで進みます。設計項目を追加で承認したときや、保留のタスクを直したときは、同じコマンドでもう一度実行すると続きから進みます。最後に、タスクの内訳と完了確認の結果、人がすることが表示されます。</p>
+  <h3>③ まとめ役を動かす</h3>
+  <div class="cmd"><pre>/run</pre></div>
+  <p>チェックの注意では止まらず、最後まで進みます。時間がかかるので、操作役が終わるまで待ち、タスクの内訳と完了確認の結果、人がすることをまとめて返します。設計項目を追加で承認したときや、保留のタスクを直したときは、もう一度 <code>/run</code> を使うと続きから進みます。</p>
 
   <h3>④ 完了確認（ゲート2）</h3>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-complete.ps1 -Path tasks/P-2026-07.md -Report -Merge</pre></div>
-  <p>結果は <code>tasks/P-2026-07-complete.md</code> に残ります。<code>-Merge</code> を付けると、未完了の項目があっても人の判断として main に merge し、影響調査の記録を汎用ナレッジに残します。</p>
+  <div class="cmd"><pre>/complete</pre></div>
+  <p>○（満たしている）、×（未完了）、△（参考）が返ります。見て判断し、「main に merge しますか？」に「はい」と答えると、未完了の項目があっても人の判断として main に merge し、影響調査の記録を汎用ナレッジに残します。結果は <code>tasks/P-2026-07-complete.md</code> に残ります。</p>
 
   <h3>⑤ 後でまとめて（作業は止めない）</h3>
   <ol class="steps">
-    <li>案件MD <code>knowledge/projects/P-2026-07.md</code> に指摘を書き、planner に取り込みの提案を頼む</li>
+    <li>案件MD <code>knowledge/projects/P-2026-07.md</code> に指摘を書き、<code>/knowledge</code> で取り込みの提案を頼む</li>
     <li><code>knowledge/inbox/KP-xxxx.md</code> の候補ごとに、判定（承認 / 修正承認 / 却下）とコメントを書く</li>
-    <li>反映する（承認した指摘は汎用ナレッジの G-xxxx になり、次の案件で使われる）</li>
+    <li><code>/apply-knowledge</code> で反映する（承認した指摘は汎用ナレッジの G-xxxx になり、次の案件で使われる）</li>
   </ol>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-knowledge.ps1 -Path knowledge/inbox/KP-0001.md -Commit</pre></div>
-  <p>案件がいくつか終わるたびに、planner にチームの地図（担当範囲と機能の索引）を下書きさせ、確かめてから反映します。範囲を狭める変更は見落としにつながるので、特に確かめます。</p>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-team-profile.ps1 -Path knowledge/inbox/team-scope-draft.json
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-team-profile.ps1 -Path knowledge/inbox/team-features-draft.md</pre></div>
+  <p>案件がいくつか終わるたびに、<code>/team-map</code> でチームの地図（担当範囲と機能の索引）を下書きさせ、確かめてから <code>/apply-knowledge</code> で反映します。範囲を狭める変更は見落としにつながるので、特に確かめます。</p>
 </div></section>
 
 <section class="band" id="stop"><div class="wrap">
   <h2>注意・保留が出たとき</h2>
-  <p>注意は表示されるだけで、作業は止まりません。気になるものだけ直します。止まるのは、フックが元のソースや範囲外の編集を止めたときと、レビューで直らないタスクが保留になったときだけです。</p>
-  <figure><img src="images/intervene.svg" alt="注意・保留が出たときの対応：注意、保留、完了確認の×、mergeの競合、設計項目の変更、フックに止められた、のそれぞれについて、人がすることと続け方"><figcaption>迷ったら <code>tools/status.ps1</code> が、次にすることを表示します。</figcaption></figure>
-  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-project.ps1 -Path tasks/P-2026-07.md -Retry T-003
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/status.ps1</pre></div>
+  <p>注意は返ってくるだけで、作業は止まりません。気になるものだけ直します。止まるのは、フックが元のソースや範囲外の編集を止めたときと、レビューで直らないタスクが保留になったときだけです。</p>
+  <figure><img src="images/intervene.svg" alt="注意・保留が出たときの対応：注意、保留、完了確認の×、mergeの競合、設計項目の変更、フックに止められた、のそれぞれについて、人がすることと続け方"><figcaption>迷ったら <code>/next</code> が、次に使う依頼を返します。</figcaption></figure>
+  <p>保留のタスクを直したら、<code>/run</code> で「T-003 を続きから」と伝えると、レビューから再開します。</p>
 </div></section>
 
 <style>
@@ -162,19 +146,19 @@ tr.g td:first-child{border-left:4px solid var(--hum)}
 @media(max-width:600px){table{font-size:13px}td:first-child{white-space:normal}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--sub);white-space:normal}.stack td:empty{display:none}}
 </style>
 <section class="band" id="commands" style="background:var(--sea)"><div class="wrap">
-  <h2>コマンド早見表</h2>
-  <p>どれも <code>pwsh -NoProfile -ExecutionPolicy Bypass -File</code> に続けて実行します。左の線がマゼンタの行は、ゲートで使うものです。</p>
+  <h2>依頼の早見表</h2>
+  <p>Copilot Chat で <code>/</code> を入力して選びます。必要なもの（案件IDなど）は聞かれます。左の線がマゼンタの行は、ゲートで使うものです。裏で動くスクリプトは <code>tools/README.md</code> にありますが、直接実行する必要はありません。</p>
   <div class="scroll">
   <table class="stack">
-    <thead><tr><th>いつ</th><th>コマンド</th><th>すること</th></tr></thead>
+    <thead><tr><th>いつ</th><th>依頼（どこで）</th><th>すること</th></tr></thead>
     <tbody id="rows"></tbody>
   </table>
   </div>
 </div></section>
 
 <section class="band" id="asks"><div class="wrap">
-  <h2>チャットで進めるとき</h2>
-  <p>Copilot Chat で <code>/</code> を入力し、工程ごとの決まった依頼を選びます。案件ID（またはタスクID）を聞かれるので入力します。エージェントは依頼ごとに決まっていて、まとめ役も同じ文面を使います。依頼の最後に、実行の記録と commit が自動で行われます。</p>
+  <h2>1工程ずつ進めるとき</h2>
+  <p>まとめ役を使わずに、工程ごとの決まった依頼を順に使うこともできます。案件ID（またはタスクID）を聞かれるので入力します。エージェントは依頼ごとに決まっていて、まとめ役も同じ文面を使います。依頼の最後に、実行の記録と commit が自動で行われます。</p>
   <div class="scroll">
   <table class="stack">
     <thead><tr><th>依頼</th><th>どこで</th><th>すること</th></tr></thead>
@@ -188,23 +172,18 @@ tr.g td:first-child{border-left:4px solid var(--hum)}
 <script>
 {
 const rows = [
-  ['PCごとに1回（任意）', 'tools/add-system.ps1 -Name <システム名> -Path <フォルダ> -Lang <cpp|csharp>', '設定ファイルに既存システムを書く（直接書いてもよい）'],
-  ['PCごとに1回（任意）', 'tools/init-shared-knowledge.ps1 -Path <フォルダ>', '汎用ナレッジのフォルダを作る'],
-  ['いつでも', 'tools/doctor.ps1', '環境を診断する（止めない）'],
-  ['いつでも', 'tools/run-checks.ps1', '独自Lint・ソースの形式の注意を見る（止めない）'],
-  ['案件の開始', "tools/new-project.ps1 -Id <案件ID> -Name <名前> -Dir <フォルダ> -System 'EC=<場所>,UI=<場所>'", '案件のリポジトリとひな形を作る。-System で、この案件でベースにする既存システムの場所を指定する（省くと既定の場所）'],
-  ['既存システムの場所の変更', 'tools/add-system.ps1 -Name EC -Path <場所>', '案件のリポジトリで実行すると、その案件の場所だけが変わる'],
-  ['設計', 'tools/check-design.ps1 -Path docs/design/<案件ID>.html', '設計書の書き方をチェックする'],
-  ['設計の承認', 'tools/approve-design.ps1 -Path docs/design/<案件ID>.html -Items <DD-001,…>', '設計項目を承認する（全部なら -All）', true],
-  ['設計の承認の後', 'tools/run-project.ps1 -Path tasks/<案件ID>.md', 'まとめ役：承認済みの項目の影響調査から統合まで'],
-  ['チャットで進めたとき', 'tools/integrate-tasks.ps1 -Path tasks/<案件ID>.md', '合格したタスクを統合する'],
-  ['保留が出たら', 'tools/run-project.ps1 -Path tasks/<案件ID>.md -Retry <タスクID>', '直したタスクをレビューから再開する'],
-  ['いつでも', 'tools/status.ps1', '案件の状況と次にすること'],
-  ['完了確認', 'tools/check-complete.ps1 -Path tasks/<案件ID>.md -Report -Merge', '完了の確認、結果を残して main に merge', true],
-  ['案件の後', 'tools/apply-knowledge.ps1 -Path knowledge/inbox/<KP-xxxx>.md -Commit', '判定したナレッジを汎用ナレッジに反映する'],
-  ['案件がいくつか終わったら', 'tools/apply-team-profile.ps1 -Path knowledge/inbox/<下書き>', 'チームの地図を反映する'],
-  ['振り返り', 'tools/report-metrics.ps1', '合格率、呼び出し回数、調べすぎ・後から追加'],
-  ['ハーネスの更新', 'tools/install-harness.ps1 -Target <案件のリポジトリ> -Update', '案件のリポジトリのハーネスを新しい版にする'],
+  ['PCごとに1回', '/setup（ハーネスのリポジトリ）', '既存システム、汎用ナレッジ、担当者名、NGワードを答える。環境の診断も行う'],
+  ['案件の開始', '/new-project（ハーネスのリポジトリ）', '案件のリポジトリとひな形を作る。EC・UI のベースにする場所が既定と違えば答える'],
+  ['既存システムの場所', '/systems（どちらでも）', '確かめる・変える。案件のリポジトリでは、その案件の場所だけが変わる'],
+  ['設計', '/design-review', '設計書の書き方のチェックと点検'],
+  ['設計の承認', '/approve', '承認する項目を選び、「はい」で承認する', true],
+  ['設計の承認の後', '/run', 'まとめ役：承認済みの項目の影響調査から統合まで'],
+  ['保留が出たら', '/run（「T-003 を続きから」）', '直したタスクをレビューから再開する'],
+  ['いつでも', '/next', '案件の状況と、次に使う依頼'],
+  ['完了確認', '/complete', '結果を見て、「はい」で main に merge する', true],
+  ['案件の後', '/knowledge → /apply-knowledge', 'ナレッジの提案を作り、判定を書いて反映する'],
+  ['案件がいくつか終わったら', '/team-map → /apply-knowledge', 'チームの地図を下書きし、確かめて反映する'],
+  ['ハーネスの更新', '/update-harness（ハーネスのリポジトリ）', '案件のリポジトリのハーネスを新しい版にする'],
 ];
 const asks = [
   ['/design-review', '案件のリポジトリ', '設計書の点検（承認の前）'],
@@ -213,7 +192,8 @@ const asks = [
   ['/it', '案件のリポジトリ', '結合テスト項目'],
   ['/start-wave', '案件のリポジトリ', '実行できるタスクの worktree を作る'],
   ['/implement', '各タスクの worktree', '1タスクの実装（差し戻しの修正も同じ）'],
-  ['/review', '案件のリポジトリ', 'レビューと判定。合格したら integrate-tasks.ps1 で統合'],
+  ['/review', '案件のリポジトリ', 'レビューと判定'],
+  ['/integrate', '案件のリポジトリ', '合格したタスクを統合する。残りがあれば /start-wave に戻る'],
   ['/design-change', '案件のリポジトリ', '設計の変更で「要確認」になったタスクの見直し'],
   ['/next', '案件のリポジトリ', '状況と、次に使う依頼'],
   ['/knowledge', '案件のリポジトリ', 'ナレッジの取り込みの提案（案件の後）'],
