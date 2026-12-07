@@ -90,7 +90,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-0
 ```
 
 - `C:\dev\projects\P-2026-07` に案件のリポジトリができ、ハーネスが入ります
-- ハーネスのリポジトリの `.harness/config.json`（汎用ナレッジ、既存システムの場所、エージェントの呼び出し）と `.harness/ng-words.txt` がコピーされ、Git のフックが有効になります
+- ハーネスのリポジトリの `.harness/config.json`（汎用ナレッジ、既存システムの場所の既定、エージェントの呼び出し）と `.harness/ng-words.txt` がコピーされ、Git のフックが有効になります
+- 案件ごとにベースにする既存システムの場所が違うときは、`-System 'EC=C:\src\EC_v3.2,UI=D:\repos\product-ui_v3.2'` のように指定します。指定した名前だけ既定の場所を置き換え、言語は既定のものを引き継ぎます（`UI=<場所>|csharp` で言語も指定できる）。フォルダがまだなくても注意だけで進みます
+- この案件で使う場所は案件のリポジトリの `.harness/config.json` に入り、フック（元のソースを守る）とコピー（`01_変更前`）はこの場所を使います。`tools/status.ps1` で確かめられ、途中で変えるときは案件のリポジトリで `tools/add-system.ps1 -Name EC -Path <場所>` を実行します
 - 統合ブランチ `release/P-2026-07` に切り替わり、設計書、タスク定義、結合テスト項目、対象ファイルの一覧、案件MDのひな形と、`01_変更前`・`02_変更後` のフォルダができます
 - 以降の作業は、案件のリポジトリを VS Code で開き、この統合ブランチで行います
 
@@ -299,11 +301,11 @@ PCごとに1回、ハーネスのリポジトリで設定ファイル `.harness/
 }
 ```
 
-コマンドで書くこともできます（`tools/add-system.ps1 -Name UI -Path <フォルダ> -Lang csharp`、`tools/init-shared-knowledge.ps1 -Path <フォルダ>`、`tools/set-author.ps1 -Name <名前>`）。`tools/doctor.ps1` で、足りないものと直し方を確かめられます。静的解析はハーネスでは使わないので、ツールを入れなくても進められます。設定は `new-project.ps1 -Dir` で案件のリポジトリにコピーされます（案件の途中で設定を変えたときは、案件のリポジトリの設定ファイルも直します）。
+コマンドで書くこともできます（`tools/add-system.ps1 -Name UI -Path <フォルダ> -Lang csharp`、`tools/init-shared-knowledge.ps1 -Path <フォルダ>`、`tools/set-author.ps1 -Name <名前>`）。`tools/doctor.ps1` で、足りないものと直し方を確かめられます。静的解析はハーネスでは使わないので、ツールを入れなくても進められます。ハーネスのリポジトリの設定は既定として `new-project.ps1 -Dir` で案件のリポジトリにコピーされ、`-System` で案件ごとの既存システムの場所に置き換えられます（「2. 案件の開始」）。案件の途中で変えるときは、案件のリポジトリで `add-system.ps1` を実行します。
 
 | 作業 | コマンド（ハーネスのリポジトリで実行） |
 |---|---|
-| 案件のリポジトリを作る | `tools/new-project.ps1 -Id <案件ID> -Name <案件名> -Dir <作業フォルダ>` |
+| 案件のリポジトリを作る | `tools/new-project.ps1 -Id <案件ID> -Name <案件名> -Dir <作業フォルダ> [-System '<名前>=<場所>,...']` |
 | 既存のリポジトリに入れる | `tools/install-harness.ps1 -Target <リポジトリ>` |
 | 新しい版に更新する | `tools/install-harness.ps1 -Target <案件のリポジトリ> -Update` |
 

@@ -79,6 +79,7 @@ if ($approvedCount -eq 0) { Write-Output "注意: 設計書 $designRel に承認
 $dirty = @(& git -C $Root status --porcelain --untracked-files=no)
 if ($dirty.Count -gt 0) { Write-Output 'エラー: commit していない変更があります。commit してから実行してください。'; exit 1 }
 $systems = Get-SystemRoots $Root
+foreach ($s in (Get-SystemList $Root)) { Write-Output ("既存システム：{0} = {1}{2}" -f $s.Name, $s.Path, $(if ($s.Lang) { "（$($s.Lang)）" } else { '' })) }
 if ($systems.Count -eq 0) { Write-Output '注意: 既存システムのソースの場所が .harness/config.json にありません。影響調査とコピーは、すでに一覧にあるものだけで進めます。' }
 Set-OrchestratorLock $Root
 

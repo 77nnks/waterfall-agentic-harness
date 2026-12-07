@@ -114,6 +114,9 @@ cd C:\dev\waterfall-agentic-harness</pre></div>
   <h3>① 案件のリポジトリを作る（ハーネスのリポジトリで実行）</h3>
   <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects</pre></div>
   <p>できた <code>C:\dev\projects\P-2026-07</code> を VS Code で開きます。以降はこのフォルダで実行します。</p>
+  <p>案件ごとにベースにする EC・UI の版（置き場所）が違うときは、<code>-System</code> で指定します。指定した名前だけ既定の場所を置き換え、言語は既定のものを引き継ぎます。この案件の場所は案件のリポジトリの設定に入り、<code>status.ps1</code> に表示されます。</p>
+  <div class="cmd"><pre>pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects -System 'EC=C:\src\EC_v3.2,UI=D:\repos\product-ui_v3.2'</pre></div>
+  <p>案件の途中で変えるときは、案件のリポジトリで <code>tools/add-system.ps1 -Name EC -Path &lt;場所&gt;</code> を実行します。ほかの案件には影響しません。</p>
 
   <h3>② 設計書を書き、承認する（ゲート1）</h3>
   <p><code>docs/design/P-2026-07.html</code> を書き、Copilot Chat で <code>/design-review</code> を使って点検を頼みます。指摘に対応した設計項目から承認します。承認したときの内容が設計書に残り、commit されます。</p>
@@ -189,7 +192,8 @@ const rows = [
   ['PCごとに1回（任意）', 'tools/init-shared-knowledge.ps1 -Path <フォルダ>', '汎用ナレッジのフォルダを作る'],
   ['いつでも', 'tools/doctor.ps1', '環境を診断する（止めない）'],
   ['いつでも', 'tools/run-checks.ps1', '独自Lint・ソースの形式の注意を見る（止めない）'],
-  ['案件の開始', 'tools/new-project.ps1 -Id <案件ID> -Name <名前> -Dir <フォルダ>', '案件のリポジトリとひな形を作る'],
+  ['案件の開始', "tools/new-project.ps1 -Id <案件ID> -Name <名前> -Dir <フォルダ> -System 'EC=<場所>,UI=<場所>'", '案件のリポジトリとひな形を作る。-System で、この案件でベースにする既存システムの場所を指定する（省くと既定の場所）'],
+  ['既存システムの場所の変更', 'tools/add-system.ps1 -Name EC -Path <場所>', '案件のリポジトリで実行すると、その案件の場所だけが変わる'],
   ['設計', 'tools/check-design.ps1 -Path docs/design/<案件ID>.html', '設計書の書き方をチェックする'],
   ['設計の承認', 'tools/approve-design.ps1 -Path docs/design/<案件ID>.html -Items <DD-001,…>', '設計項目を承認する（全部なら -All）', true],
   ['設計の承認の後', 'tools/run-project.ps1 -Path tasks/<案件ID>.md', 'まとめ役：承認済みの項目の影響調査から統合まで'],

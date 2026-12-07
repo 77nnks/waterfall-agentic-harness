@@ -128,6 +128,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-0
 
 `C:\dev\projects\P-2026-07` に案件のリポジトリができます。ハーネスと設定ファイル、NGワードがコピーされます。以降は、このフォルダを VS Code で開いて作業します。
 
+案件によってベースにする EC・UI の版（置き場所）が違うときは、`-System` で案件ごとに指定します。ハーネスのリポジトリの設定ファイルの `systems` は既定の場所として使われ、指定した名前だけが置き換わります（言語は既定のものを引き継ぐ）。
+
+```sh
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects -System 'EC=C:\src\EC_v3.2,UI=D:\repos\product-ui_v3.2'
+```
+
+この案件で使う場所は、案件のリポジトリの `.harness/config.json` に入ります（`tools/status.ps1` に表示される）。案件の途中で変えるときは、案件のリポジトリで `tools/add-system.ps1 -Name EC -Path <場所>` を実行します。ほかの案件と既定の場所には影響しません。
+
 **以前の環境から持ち込むとき**
 
 - 汎用ナレッジ：フォルダを `.git` ごとコピーし、設定ファイルの `sharedKnowledge` にその場所を書く

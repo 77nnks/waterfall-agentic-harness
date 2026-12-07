@@ -694,6 +694,27 @@ function Get-SystemList {
     return ,$list
 }
 
+function Set-SystemConfig {
+    # .harness/config.json の systems に、システムの場所（と言語）を書く。言語を省くと、同じ名前の既存の言語を引き継ぐ
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Path, [string]$Lang = '')
+    $cfgFile = Join-Path $Root '.harness/config.json'
+    $cfg = [ordered]@{}
+    if (Test-Path -LiteralPath $cfgFile) {
+        $cur = (Read-Utf8File $cfgFile) | ConvertFrom-Json
+        foreach ($p in $cur.PSObject.Properties) { $cfg[$p.Name] = $p.Value }
+    }
+    $systems = [ordered]@{}
+    if ($cfg.Contains('systems') -and $cfg['systems']) { foreach ($p in $cfg['systems'].PSObject.Properties) { $systems[$p.Name] = $p.Value } }
+    if (-not $Lang -and $systems.Contains($Name) -and -not ($systems[$Name] -is [string]) -and $systems[$Name].lang) { $Lang = [string]$systems[$Name].lang }
+    $full = $(if (Test-Path -LiteralPath $Path -PathType Container) { [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Path).ProviderPath) } else { [System.IO.Path]::GetFullPath($Path) })
+    $p2 = ($full -replace '\\', '/')
+    $systems[$Name] = $(if ($Lang) { [pscustomobject]@{ path = $p2; lang = $Lang } } else { $p2 })
+    $cfg['systems'] = [pscustomobject]$systems
+    New-Item -ItemType Directory -Path (Split-Path -Parent $cfgFile) -Force | Out-Null
+    Write-Utf8File $cfgFile (([pscustomobject]$cfg) | ConvertTo-Json -Depth 5)
+    return [pscustomobject]@{ Name = $Name; Path = $p2; Lang = $Lang; Exists = (Test-Path -LiteralPath $full -PathType Container) }
+}
+
 function Get-TeamScope {
     # チームの担当範囲の地図（汎用ナレッジの team/scope.json）。なければ $null
     #   { "team": "チーム名", "own": [パターン], "others": [{ "team": "…", "paths": [パターン] }], "exclude": [パターン] }

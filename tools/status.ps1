@@ -97,9 +97,13 @@ foreach ($f in $taskFiles) {
 
 if ($AsJson) { ConvertTo-Json -InputObject @($all) -Depth 5; exit 0 }
 if ($all.Count -eq 0) { Write-Output '案件がありません。tools/new-project.ps1 で始めてください。'; exit 0 }
+$sysParts = @()
+foreach ($s in (Get-SystemList $Root)) { $sysParts += ("{0} = {1}{2}{3}" -f $s.Name, $s.Path, $(if ($s.Lang) { "（$($s.Lang)）" } else { '' }), $(if (Test-Path -LiteralPath $s.Path -PathType Container) { '' } else { '［フォルダなし］' })) }
+$sysText = $sysParts -join '、'
 foreach ($p in $all) {
     Write-Output "■ $($p.Project)（$($p.TasksFile)）"
     Write-Output ("  設計書：{0}　タスク定義：{1}" -f $p.Design, $p.Plan)
+    Write-Output ("  既存システム：{0}" -f $(if ($sysText) { $sysText } else { 'なし（tools/add-system.ps1 で指定する）' }))
     Write-Output ("  タスク：未着手 {0} / 実装中 {1} / 保留 {2} / 要確認 {3} / 完了 {4}" -f $p.Counts['未着手'], $p.Counts['実装中'], $p.Counts['保留'], $p.Counts['要確認'], $p.Counts['完了'])
     if ($p.ToIntegrate.Count -gt 0) { Write-Output ("  統合待ち（レビュー合格）：{0}" -f ($p.ToIntegrate -join ', ')) }
     if ($p.Returned.Count -gt 0) { Write-Output ("  差し戻し：{0}" -f ($p.Returned -join ', ')) }

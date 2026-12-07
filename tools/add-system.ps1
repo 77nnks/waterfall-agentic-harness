@@ -1,6 +1,8 @@
 ﻿<#
 .SYNOPSIS
-  既存システムのソースの場所を、このPCの .harness/config.json に登録する。
+  既存システムのソースの場所を、このリポジトリの .harness/config.json に登録する。
+  ハーネスのリポジトリで実行すると既定の場所（新しい案件にコピーされる）、案件のリポジトリで実行すると、その案件で使う場所になる。
+  言語（-Lang）を省くと、同じ名前のシステムの言語を引き継ぐ。
 
 .DESCRIPTION
   影響調査（planner）は、ここに登録したフォルダのソース全体を読んで、対象ファイルを決める。
@@ -27,16 +29,6 @@ if (Test-Path -LiteralPath $Path -PathType Container) { $full = [System.IO.Path]
 else { Write-Output "注意: フォルダがまだありません：$Path（登録はします）"; $full = [System.IO.Path]::GetFullPath($Path) }
 if (Test-IsUnderPath $full $Root) { Write-Output 'エラー: 案件のリポジトリの中は登録できません。既存システムのフォルダを指定してください。'; exit 1 }
 
-$cfgFile = Join-Path $Root '.harness/config.json'
-$cfg = [ordered]@{}
-if (Test-Path -LiteralPath $cfgFile) {
-    $cur = (Read-Utf8File $cfgFile) | ConvertFrom-Json
-    foreach ($p in $cur.PSObject.Properties) { $cfg[$p.Name] = $p.Value }
-}
-$systems = [ordered]@{}
-if ($cfg.Contains('systems') -and $cfg['systems']) { foreach ($p in $cfg['systems'].PSObject.Properties) { $systems[$p.Name] = $p.Value } }
-$systems[$Name] = $(if ($Lang) { [pscustomobject]@{ path = ($full -replace '\\', '/'); lang = $Lang } } else { ($full -replace '\\', '/') })
-$cfg['systems'] = [pscustomobject]$systems
-Write-Utf8File $cfgFile (([pscustomobject]$cfg) | ConvertTo-Json -Depth 5)
-Write-Output ("システム {0} を登録しました：{1}{2}" -f $Name, ($full -replace '\\', '/'), $(if ($Lang) { "（$Lang）" } else { '' }))
+$r = Set-SystemConfig -Root $Root -Name $Name -Path $full -Lang $Lang
+Write-Output ("システム {0} を登録しました：{1}{2}" -f $r.Name, $r.Path, $(if ($r.Lang) { "（$($r.Lang)）" } else { '' }))
 exit 0

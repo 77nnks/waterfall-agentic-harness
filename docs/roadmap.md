@@ -170,6 +170,7 @@
 | セットアップは設定ファイル1つ。既存システムは EC・UI のように場所も言語も別々に書ける。足りないものは注意だけ | `.harness/config.json`、`templates/harness-config.json`、`add-system.ps1 -Lang` |
 | まとめ役は残すが、注意では止まらず最後まで進める。未承認の設計項目のタスクは始めない（設計の承認は人のゲート） | `run-project.ps1`、`schedule-tasks.ps1` |
 | 完了確認は表示が中心。×（未完了）と △（参考の注意）を見て、人の判断で merge する | `check-complete.ps1` |
+| 既存システムの場所を案件ごとに指定する（`-System 'EC=<場所>,UI=<場所>'`）。ハーネスのリポジトリの設定は既定になり、案件のリポジトリの設定がその案件の場所になる | `new-project.ps1 -System`、`add-system.ps1`、`status.ps1` |
 
 ## 第3段階：運用と測定
 

@@ -727,6 +727,26 @@ try {
     Assert ((@(& git -C $pr log --format=%s main) -join "`n") -match 'ハーネスを導入する') '導入を main に commit する'
     $r = Invoke-Script (Join-Path $hcopy 'tools/new-project.ps1') @('-Id', 'P-DIR', '-Name', 'x', '-Dir', $projects) -WorkDir $hcopy
     Assert ($r.Code -eq 1 -and $r.Out -match '空ではありません') '既にあるフォルダには作らない' $r.Out
+    # 案件ごとに、既存システムのベースの場所を指定する
+    $ecV2 = Join-Path $tmp 'system-v2/EC'
+    Write-Utf8File (Join-Path $ecV2 'src/config/loader.cpp') "int Load() { return 2; }`n"
+    $uiV2 = Join-Path $tmp 'system-v2/product-ui'
+    $r = Invoke-Script (Join-Path $hcopy 'tools/new-project.ps1') @('-Id', 'P-DIR2', '-Name', '別の版の案件', '-Dir', $projects, '-System', "EC=$ecV2,UI=$uiV2|csharp") -WorkDir $hcopy
+    $pr2 = Join-Path $projects 'P-DIR2'
+    $sl2 = Get-SystemList $pr2
+    $ec2 = $sl2 | Where-Object { $_.Name -eq 'EC' }; $ui2 = $sl2 | Where-Object { $_.Name -eq 'UI' }
+    Assert ($r.Code -eq 0 -and $ec2.Path -match 'system-v2/EC$' -and $ui2.Lang -eq 'csharp' -and $r.Out -match 'UI = .*フォルダがまだありません') '案件ごとに既存システムのベースの場所を指定できる（フォルダがなくても注意だけ）' ($r.Out + $r.Err)
+    Assert ((Read-Utf8File (Join-Path $hcopy '.harness/config.json')) -notmatch 'system-v2') 'ハーネスのリポジトリの既定の場所は変えない'
+    $r = Invoke-Script (Join-Path $pr2 'tools/status.ps1') -WorkDir $pr2
+    Assert ($r.Out -match '既存システム：EC = .*system-v2/EC' -and $r.Out -match 'UI = .*（csharp）［フォルダなし］') '状況の表示に、この案件の既存システムの場所が出る' $r.Out
+    $r = Invoke-Script (Join-Path $pr2 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'edit' @{ path = (Join-Path $ecV2 'src/config/loader.cpp') } $pr2) -WorkDir $pr2
+    Assert ($r.Out -match 'deny') '案件で指定した場所のソースも編集を止める' $r.Out
+    $r = Invoke-Script (Join-Path $pr2 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'edit' @{ path = (Join-Path $sys 'EC/src/config/loader.cpp') } $pr2) -WorkDir $pr2
+    Assert ($r.Out.Trim() -eq '{}') 'この案件で使わない既定の場所は、この案件のフックの対象外' $r.Out
+    $r = Invoke-Script (Join-Path $pr2 'tools/add-system.ps1') @('-Name', 'EC', '-Path', (Join-Path $sys 'EC')) -WorkDir $pr2
+    Assert ($r.Code -eq 0 -and ((Get-SystemList $pr2) | Where-Object { $_.Name -eq 'EC' }).Path -match '/system/EC$') '案件の途中で、案件のリポジトリの場所だけを変えられる' ($r.Out + $r.Err)
+    $r = Invoke-Script (Join-Path $hcopy 'tools/new-project.ps1') @('-Id', 'P-DIR3', '-Name', 'x', '-Dir', $projects, '-System', 'EC') -WorkDir $hcopy
+    Assert ($r.Code -eq 1 -and $r.Out -match '名前=場所') '-System の書き方が違えば、作る前に知らせる' $r.Out
 
     # ------------------------------------------------------------ 設計項目ごとの承認と、設計の変更
     Write-Output 'approve-design / sync-design / step prompts'
