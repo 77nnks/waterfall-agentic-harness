@@ -822,6 +822,22 @@ try {
     $r = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'edit' @{ path = '.harness/ng-words.txt' } $pr) -WorkDir $pr
     $r2 = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'edit' @{ path = 'docs/design/P-DIR.html' } $pr) -WorkDir $pr
     Assert ($r.Out -notmatch 'deny' -and $r2.Out -match 'deny') '操作役が直接編集できるのは .harness/ だけ（設計書はスクリプトで書く）' ($r.Out + $r2.Out)
+    $okCmds = @("pwsh -NoProfile -ExecutionPolicy Bypass -File tools/approve-design.ps1 -Path docs/design/P-DIR.html -Items DD-001,DD-002",
+        "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-1 -Name 'x' -Dir 'C:\dev\my projects' -System 'EC=C:\src\EC,UI=D:\ui|csharp'",
+        "& ./tools/status.ps1")
+    $ngCmds = @('git push origin main', "pwsh -File tools/status.ps1; git merge release/P-1", 'pwsh -File tools/status.ps1 && rm -rf x', 'Remove-Item -Recurse tasks', 'pwsh -Command "git merge x"')
+    $bad = @()
+    foreach ($cm in $okCmds) { $x = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'powershell' @{ command = $cm } $pr) -WorkDir $pr; if ($x.Out -match 'deny') { $bad += "止めた: $cm" } }
+    foreach ($cm in $ngCmds) { $x = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'powershell' @{ command = $cm } $pr) -WorkDir $pr; if ($x.Out -notmatch 'deny') { $bad += "通した: $cm" } }
+    Assert ($bad.Count -eq 0) '操作役のシェルは、ハーネスのスクリプトを1つ実行するコマンドだけを通す' ($bad -join ' / ')
+    # VS Code の Local の実行環境（snake_case、ツール名が違う）でも同じように止める
+    $snake = (@{ hook_event_name = 'PreToolUse'; tool_name = 'run_in_terminal'; tool_input = @{ command = 'git push origin main' }; cwd = $pr } | ConvertTo-Json -Compress -Depth 5)
+    $x = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn $snake -WorkDir $pr
+    $snake2 = (@{ hook_event_name = 'PreToolUse'; tool_name = 'replace_string_in_file'; tool_input = @{ filePath = (Join-Path $pr '01_変更前/EC/a.cpp'); oldString = 'a'; newString = 'b' }; cwd = $pr } | ConvertTo-Json -Compress -Depth 5)
+    $x2 = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') -StdIn $snake2 -WorkDir $pr
+    Assert ($x.Out -match 'deny' -and $x2.Out -match 'deny') 'VS Code の Local の実行環境のツール名（run_in_terminal、replace_string_in_file）でも止める' ($x.Out + $x2.Out)
+    $x = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'powershell' @{ command = 'git status' } $pr) -WorkDir $pr
+    Assert ($x.Out -notmatch 'deny') 'エージェントを指定しないチャットのシェルは、これまでどおり止めない' $x.Out
     Invoke-Git $pr add -A
     Invoke-Git $pr commit -q -m '[TASKS] テストのタスク' --no-verify
     Write-Utf8File $ptf ((Read-Utf8File $ptf) + "`n")
@@ -865,6 +881,14 @@ try {
     Assert ($r.Code -eq 1 -and $r.Out -match 'まとめ役') 'まとめ役の実行中は、チャットの記録と commit を止める' $r.Out
     $r = Invoke-Script (Join-Path $pr 'tools/run-project.ps1') @('-Path', 'tasks/P-DIR.md') -WorkDir $pr
     Assert ($r.Code -eq 1 -and $r.Out -match 'すでに動いています') 'まとめ役を二重に動かさない' $r.Out
+    $bad = @()
+    foreach ($c in @(@('tools/approve-design.ps1', '-Path', 'docs/design/P-DIR.html', '-All'), @('tools/integrate-tasks.ps1', '-Path', 'tasks/P-DIR.md'), @('tools/check-complete.ps1', '-Path', 'tasks/P-DIR.md', '-Merge'))) {
+        $x = Invoke-Script (Join-Path $pr $c[0]) @($c | Select-Object -Skip 1) -WorkDir $pr
+        if (-not ($x.Code -eq 1 -and $x.Out -match 'まとめ役（/run）が動いています')) { $bad += "$($c[0]): $($x.Out)" }
+    }
+    Assert ($bad.Count -eq 0) 'まとめ役の実行中は、人の依頼の承認・統合・merge を重ねない' ($bad -join ' / ')
+    $x = Invoke-Script (Join-Path $pr 'tools/check-complete.ps1') @('-Path', 'tasks/P-DIR.md') -WorkDir $pr
+    Assert ($x.Out -notmatch 'まとめ役（/run）が動いています') 'まとめ役の実行中でも、完了確認の表示だけはできる' $x.Out
     Write-Utf8File (Join-Path $pr '.harness/run-project.lock') (([pscustomobject]@{ pid = 999999; started = 'x'; time = 'test' }) | ConvertTo-Json)
     Assert ($null -eq (Get-OrchestratorLock $pr)) '終わったまとめ役の印は無視する'
     Remove-Item (Join-Path $pr '.harness/run-project.lock')

@@ -5,7 +5,7 @@ tools: ['read', 'search', 'edit', 'execute']
 # 決まったスクリプトを実行するだけなので、実装と同じモデルでよい
 # モデルIDはVS Codeでこの行を編集したときの補完に出る値に合わせること
 model: 'gpt-6-luna'
-# 直接編集できる場所を .harness/（このPCの設定、NGワード）に制限する（エージェントごとのフック）
+# 直接編集できる場所を .harness/（このPCの設定、NGワード）に、シェルをハーネスのスクリプト1つずつに制限する（エージェントごとのフック）
 hooks:
   preToolUse:
     - type: command
@@ -21,7 +21,8 @@ hooks:
 
 ## 守ること
 
-- 実行するのは、依頼（`.github/prompts/*.prompt.md`）に書かれたスクリプトだけです。スクリプトは `pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<名前>.ps1 ...` の形で、リポジトリのルートで実行します
+- 実行するのは、依頼（`.github/prompts/*.prompt.md`）に書かれたスクリプトだけです。スクリプトは `pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<名前>.ps1 ...` の形で、リポジトリのルートで1つずつ実行します（`;` や `&&` でつながない。フックで止まる）
+- 引数の場所や名前は、必ず引用符（`'…'`）で囲みます（空白や `|` を含むことがあるため）
 - 依頼に書かれていない操作（ほかのスクリプト、git の commit や merge、ファイルの削除）はしません。必要そうなら、どの依頼を使えばよいかを答えます
 - 場所や名前は、人が答えたものをそのまま使います。推測で埋めません。足りないものは、まとめて1回で聞きます
 - 設計の承認と main への merge は、人の判断です。依頼の手順どおり、何を承認・merge するかを見せて、人の「はい」を待ってから実行します
@@ -32,7 +33,7 @@ hooks:
 
 | 依頼 | どこで | スクリプト |
 |---|---|---|
-| `/setup` 初期セットアップ | ハーネスのリポジトリ | `doctor.ps1`、`install-hooks.ps1`、`add-system.ps1`、`init-shared-knowledge.ps1`、`set-author.ps1`、`.harness/ng-words.txt` の編集 |
+| `/setup` 初期セットアップ | ハーネスのリポジトリ（案件のリポジトリなら、その案件の設定だけ） | `doctor.ps1`、`install-hooks.ps1`、`add-system.ps1`、`init-shared-knowledge.ps1`、`set-author.ps1`、`.harness/ng-words.txt` の編集 |
 | `/systems` 既存システムの場所 | どちらでも | `add-system.ps1`（ハーネスのリポジトリなら既定の場所、案件のリポジトリならその案件の場所） |
 | `/new-project` 案件を作る | ハーネスのリポジトリ | `new-project.ps1 -Dir -System` |
 | `/approve` 設計の承認 | 案件のリポジトリ | `check-design.ps1`、`approve-design.ps1` |

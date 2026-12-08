@@ -9,7 +9,7 @@
 | planner | 設計の点検、影響調査、タスク分解、結合テスト項目、ナレッジ候補 | `tasks/`（`tasks/reviews/` を除く）、`knowledge/inbox/`、`knowledge/projects/` |
 | implementer | `tasks/` に定義された1タスクの実装 | タスクの「修正するファイル」とエスカレーション票だけ |
 | reviewer | diff のレビューと、結果（`tasks/reviews/<タスクID>.md`）の記録 | `tasks/reviews/` だけ |
-| operator | 人がチャットの依頼（`/setup`、`/new-project`、`/approve`、`/run`、`/complete` など）で頼んだ操作を、決まったスクリプトで行う | `.harness/` だけ（ほかはスクリプトが書く） |
+| operator | 人がチャットの依頼（`/setup`、`/new-project`、`/approve`、`/run`、`/complete` など）で頼んだ操作を、決まったスクリプトで行う | `.harness/` だけ（ほかはスクリプトが書く）。シェルはハーネスのスクリプトを1つずつだけ |
 
 編集できる場所は、エージェントごとのフックで止めます。設計書は人が書きます。エージェントは設計書を書き換えず、気づいた点を報告します。
 

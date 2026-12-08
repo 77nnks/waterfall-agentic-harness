@@ -41,7 +41,7 @@ hooks:
 
 ## 承認済みの設計項目だけを扱う
 
-設計項目は、項目ごとに人が承認します（`tools/approve-design.ps1`）。影響調査・タスク分解・結合テスト項目は、承認済みの項目だけを対象にします（`tools/check-design.ps1 -Path <設計書> -AsJson` の items の approval で確かめる）。未承認の項目と、承認後に中身が変わった項目（変更あり）は扱いません。設計書は編集しません。
+設計項目は、項目ごとに人が承認します（`/approve`）。影響調査・タスク分解・結合テスト項目は、承認済みの項目だけを対象にします（`tools/check-design.ps1 -Path <設計書> -AsJson` の items の approval で確かめる）。未承認の項目と、承認後に中身が変わった項目（変更あり）は扱いません。設計書は編集しません。
 - 客先のソースを外に出さない（Web に貼り付けない、外部に送らない）
 
 ## 編集してよいファイル
@@ -82,7 +82,7 @@ hooks:
 | `tools/search-knowledge.ps1 -Module <モジュール> -Keyword <語>` | 過去の指摘の検索（案件と汎用の両方） |
 | `tools/search-impact.ps1 -Keyword <語> [-File <システム名/パス>]` | 過去の影響調査の記録と機能の索引の検索、ファイルがチームの地図のどこに入るか |
 
-`tools/approve-design.ps1`、`tools/apply-knowledge.ps1`、`tools/apply-team-profile.ps1`、`tools/record-impact.ps1`、`tools/integrate-tasks.ps1`、`tools/check-complete.ps1 -Merge` は人が実行します。レビュー結果（`tasks/reviews/`）は reviewer が書くので、編集しないでください。実行しないでください。
+`tools/approve-design.ps1`、`tools/apply-knowledge.ps1`、`tools/apply-team-profile.ps1`、`tools/record-impact.ps1`、`tools/integrate-tasks.ps1`、`tools/check-complete.ps1 -Merge` は、人が依頼（`/approve`、`/apply-knowledge`、`/integrate`、`/complete`）で頼んだときに operator が実行します。人に案内するときは、コマンドではなく依頼の名前で伝えてください。レビュー結果（`tasks/reviews/`）は reviewer が書くので、編集しないでください。実行しないでください。
 
 ## 過去の指摘の使い方
 

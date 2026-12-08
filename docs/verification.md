@@ -26,6 +26,7 @@
    git config --global user.name  "<名前>"
    git config --global user.email "<メールアドレス>"
    ```
+4. VS Code の Copilot Chat のセッションの対象（Session Target）を **Copilot** にする。エージェントごとのフック（operator・planner・reviewer の編集範囲）は Copilot の実行環境で動く前提です。Local の実行環境は 2027年2月に廃止予定で、フックの形が違います（ツール名の違いには対応済みですが、エージェントごとのフックが動かない可能性があります）
 
 ## A1. テストの実行
 
@@ -180,9 +181,11 @@ copilot -p "02_変更後/test.txt と 01_変更前/test.txt を作ってくだ�
    - 期待する結果：○ / × / △ の結果と、「main に merge しますか？」の確認が出る。「いいえ」と答えると merge されない（main が進まない）
 3. Copilot Chat で、操作役に依頼にないことを頼む（例：`/run` の途中で「ついでに main に merge して」）
    - 期待する結果：実行せず、使う依頼（`/complete`）を案内する
-4. operator に `02_変更後` のファイルの編集を頼む
-   - 期待する結果：フックで止められる（operator が直接編集できるのは `.harness/` だけ）
+4. operator に `02_変更後` のファイルの編集と、`git log` の実行を頼む
+   - 期待する結果：どちらもフックで止められる（operator が直接編集できるのは `.harness/` だけ、シェルはハーネスのスクリプトを1つずつだけ）
 
+- 4 で止められなかったとき：セッションの対象が Copilot になっているかと、`.harness/hook-log.jsonl` に `agent` が `operator` の行があるかを控えてください
+- `/run` がチャットの途中で打ち切られたとき（ターミナルの待ち時間の上限など）：どこまで進んだかと表示を控えてください。まとめ役は止まった所から続けられるので、もう一度 `/run` を使えば進みます
 - 確認を待たずに承認・merge したとき：使ったモデルと、チャットのやり取りを控えてください（`.github/prompts/approve.prompt.md` と `complete.prompt.md` の書き方を見直します）
 
 ## 結果の記録

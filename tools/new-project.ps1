@@ -28,7 +28,8 @@
   # 案件ごとに、EC と UI のベースにする既存システムの場所を指定する（「名前=場所」をカンマで並べる。言語は既定のものを引き継ぐ。「|言語」で指定もできる）
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects `
     -System 'EC=C:\src\EC_v3.2,UI=D:\repos\product-ui_v3.2|csharp'
-  案件の途中で変えるときは、案件のリポジトリで tools/add-system.ps1 -Name EC -Path <場所> を実行する。
+  案件の途中で変えるときは、案件のリポジトリの Copilot Chat で /systems を使う。
+  人はこのスクリプトを直接実行せず、Copilot Chat の /new-project で頼む（operator が実行する）。
 #>
 param(
     [Parameter(Mandatory)][string]$Id,
@@ -84,7 +85,7 @@ if ($Dir) {
         }
     }
     if (-not (Test-Path -LiteralPath (Join-Path $harnessRoot '.harness/config.json')) -and $systemSpecs.Count -eq 0) {
-        Write-Output '注意: ハーネスのリポジトリに .harness/config.json がありません。-System で既存システムの場所を指定するか、案件のリポジトリで add-system.ps1 を実行してください。'
+        Write-Output '注意: ハーネスのリポジトリに .harness/config.json がありません。/new-project で既存システムの場所を答えるか、案件のリポジトリで /systems を使ってください。'
     }
     Set-ProjectSystems $repoPath
     Push-Location -LiteralPath $repoPath

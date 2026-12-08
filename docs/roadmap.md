@@ -170,6 +170,7 @@
 | セットアップは設定ファイル1つ。既存システムは EC・UI のように場所も言語も別々に書ける。足りないものは注意だけ | `.harness/config.json`、`templates/harness-config.json`、`add-system.ps1 -Lang` |
 | まとめ役は残すが、注意では止まらず最後まで進める。未承認の設計項目のタスクは始めない（設計の承認は人のゲート） | `run-project.ps1`、`schedule-tasks.ps1` |
 | 完了確認は表示が中心。×（未完了）と △（参考の注意）を見て、人の判断で merge する | `check-complete.ps1` |
+| 全体の見直し（12月8日）：operator のシェルをハーネスのスクリプト1つずつに制限、まとめ役の実行中は人の依頼の承認・統合・merge を重ねない、VS Code の Local の実行環境のツール名にもフックを対応、スクリプト・テンプレート・エージェント向けの文書に残っていた「人がコマンドを実行する」案内をチャットの依頼に直す | `tools/hooks/pre-tool-use.ps1`、`Test-OtherOrchestrator`、`.github/`、`templates/`、`knowledge/README.md` |
 | 人の入口を Copilot Chat の依頼にまとめる。人は PowerShell のコマンドを打たず、`/setup`・`/new-project`・`/systems`・`/approve`・`/run`・`/integrate`・`/complete`・`/apply-knowledge`・`/update-harness` を使う。操作役（operator）が決まったスクリプトを実行し、承認と merge は「はい」を待つ。スクリプトの案内（次にすること、診断の直し方）もチャットの依頼で示す | `.github/agents/operator.agent.md`、`.github/prompts/`、`status.ps1`、`doctor.ps1` |
 | 既存システムの場所を案件ごとに指定する（`-System 'EC=<場所>,UI=<場所>'`）。ハーネスのリポジトリの設定は既定になり、案件のリポジトリの設定がその案件の場所になる | `new-project.ps1 -System`、`add-system.ps1`、`status.ps1` |
 

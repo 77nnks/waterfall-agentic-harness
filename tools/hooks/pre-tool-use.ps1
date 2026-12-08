@@ -14,6 +14,8 @@
        - -Agent を付けて呼ばれたとき、そのエージェントが編集してよい場所以外の編集
            planner  : tasks/、knowledge/inbox/、knowledge/projects/（ただし tasks/reviews/ は除く）
            reviewer : tasks/reviews/
+           operator : .harness/（ほかはスクリプトが書く）
+    3. operator（人の依頼で操作する役）のシェルは、ハーネスのスクリプト（tools/*.ps1）を1つ実行するコマンドだけを通す
   それ以外（Web、git の操作、スクリプトの実行など）は止めない。
 
   .harness/config.json に "hookLog": true を書くと、受け取った入力を .harness/hook-log.jsonl に記録する
@@ -106,6 +108,13 @@ if (Test-IsShellTool $tool) {
     $cmd = Get-ToolCommand $payload.ToolArgs
     if (-not $cmd) { Out-NoDecision }
     $c = $cmd -replace '\\', '/'
+    if ($Agent -eq 'operator') {
+        # 依頼に書かれたスクリプトだけを実行する。つなげたコマンドや、ほかのコマンドは通さない
+        $bare = (($c.Trim() -replace "'[^']*'", "''") -replace '"[^"]*"', '""')   # 引用符の中（-System の | など）は見ない
+        $one = ($bare -notmatch '[;|`\n]|&&|\|\||\$\(')
+        $isScript = ($c.Trim() -match '^(&\s*)?((pwsh|powershell)(\.exe)?\s+(-\w+(\s+(Bypass|RemoteSigned|Unrestricted))?\s+)*-File\s+)?["'']?(\./|\S*/)?tools/[A-Za-z-]+\.ps1["'']?(\s|$)')
+        if (-not ($one -and $isScript)) { Out-Deny 'operator が実行できるのは、依頼に書かれたハーネスのスクリプト（tools/*.ps1）を1つずつだけです。ほかの操作は人に確かめてください。' }
+    }
     $writeVerb = '(>|\bSet-Content\b|\bAdd-Content\b|\bOut-File\b|\bNew-Item\b|\bRemove-Item\b|\bMove-Item\b|\bCopy-Item\b|\bRename-Item\b|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i|\bdel\b|\bgit\s+(rm|mv|checkout|restore)\b|WriteAllText|WriteAllLines)'
     foreach ($sysName in $systemRoots.Keys) {
         $sp = [regex]::Escape(([string]$systemRoots[$sysName] -replace '\\', '/'))

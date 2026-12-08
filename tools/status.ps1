@@ -96,7 +96,7 @@ foreach ($f in $taskFiles) {
 }
 
 if ($AsJson) { ConvertTo-Json -InputObject @($all) -Depth 5; exit 0 }
-if ($all.Count -eq 0) { Write-Output '案件がありません。tools/new-project.ps1 で始めてください。'; exit 0 }
+if ($all.Count -eq 0) { Write-Output '案件がありません。ハーネスのリポジトリの Copilot Chat で /new-project を使って始めてください。'; exit 0 }
 $sysParts = @()
 foreach ($s in (Get-SystemList $Root)) { $sysParts += ("{0} = {1}{2}{3}" -f $s.Name, $s.Path, $(if ($s.Lang) { "（$($s.Lang)）" } else { '' }), $(if (Test-Path -LiteralPath $s.Path -PathType Container) { '' } else { '［フォルダなし］' })) }
 $sysText = $sysParts -join '、'

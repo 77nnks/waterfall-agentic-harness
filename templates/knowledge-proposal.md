@@ -8,7 +8,7 @@ status: 判断待ち          # 判断待ち / 判断済み
 
 <!-- 「判定」と「コメント」は人が記入する。判定が1つでも空なら反映スクリプトは止まる -->
 <!-- 「修正承認」にするときは、各欄を直接直してから判定を書く -->
-<!-- 反映：pwsh -NoProfile -ExecutionPolicy Bypass -File tools/apply-knowledge.ps1 -Path knowledge/inbox/KP-XXXX.md -Commit -->
+<!-- 反映：判定を書いたら、Copilot Chat で /apply-knowledge を使う -->
 
 ## 候補1
 - 推奨: 承認              # 承認 / 統合（F-xxxx） / 却下

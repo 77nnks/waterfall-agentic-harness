@@ -46,7 +46,7 @@ foreach ($t in $parsed.Tasks) {
     $reApproved = $allApproved -and (@($ids | Where-Object { -not $approvals[$_].ApprovedHash }).Count -eq 0)
     $expected = (@($ids | ForEach-Object { "$_@$($approvals[$_].Hash)" }) -join ', ')
     if ($Confirm -contains $t.Id) {
-        if (-not $reApproved) { $errors += "$($t.Id) の設計項目に、承認されていない（または承認後に変わった）ものがあります。人が tools/approve-design.ps1 で承認し直してから確認してください"; continue }
+        if (-not $reApproved) { $errors += "$($t.Id) の設計項目に、承認されていない（または承認後に変わった）ものがあります。人が /approve で承認し直してから確認してください"; continue }
         $text = Set-TaskFieldText -Text $text -TaskId $t.Id -Field '設計の確認' -Value $expected
         if ($t.Status -eq '要確認') {
             $back = $(if ($t.PrevStatus) { $t.PrevStatus } else { '未着手' })

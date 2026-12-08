@@ -350,7 +350,7 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId のタスク分解"
     & (Join-Path $PSScriptRoot 'copy-sources.ps1') -Path (Join-Path $Root $filesRel) -Root $Root | ForEach-Object { Write-Output "  $_" }
 }
-if (-not $planOk) { Write-Output "  注意: タスク定義のチェックに、直りきらない注意があります（$MaxPlanAttempts 回）。tools/check-tasks.ps1 -Path $tasksRel の結果を確かめてください（このまま進めます）。" }
+if (-not $planOk) { Write-Output "  注意: タスク定義のチェックに、直りきらない注意があります（$MaxPlanAttempts 回）。$tasksRel を確かめてください（このまま進めます。/next でも確かめられる）。" }
 # 計画したときの設計の内容をタスクに記録する（あとで設計項目が変わったら「要確認」にするため）
 & (Join-Path $PSScriptRoot 'sync-design.ps1') -Path $Path -Root $Root -Mark | ForEach-Object { Write-Output "  $_" }
 
@@ -443,7 +443,7 @@ for ($round = 1; $round -le 100; $round++) {
     # 合格したのに競合で統合できなかったタスクは、保留にして人に渡す（そのままだと毎回同じところで止まる）
     foreach ($l in $intOut) {
         $cm = [regex]::Match([string]$l, '^競合: (T-\d+)')
-        if ($cm.Success) { Set-Hold $cm.Groups[1].Value "統合ブランチに merge すると競合する。task/$($cm.Groups[1].Value) に $release を取り込んで直し、-Retry $($cm.Groups[1].Value) で再開する" }
+        if ($cm.Success) { Set-Hold $cm.Groups[1].Value "統合ブランチに merge すると競合する。task/$($cm.Groups[1].Value) に $release を取り込んで直し、/run で「$($cm.Groups[1].Value) を続きから」と頼んで再開する" }
     }
     # 競合したタスクより後ろのタスクは、次のウェーブで統合する
     if (@($intOut | Where-Object { $_ -match '^競合: ' }).Count -gt 0) {

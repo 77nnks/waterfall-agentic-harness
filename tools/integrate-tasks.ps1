@@ -28,6 +28,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'lib/Harness.psm1') -Force
 if (-not $Root) { $Root = Get-RepoRoot (Split-Path -Parent ([System.IO.Path]::GetFullPath($Path))) }
+if (Test-OtherOrchestrator $Root) { Write-Output "エラー: まとめ役（/run）が動いています。同じリポジトリで commit やブランチの切り替えが重なると壊れるので、終わってからもう一度使ってください（動いていないのに出るときは .harness/run-project.lock を消す）。"; exit 1 }
 
 $parsed = Get-TaskList $Path
 $projectId = $parsed.Meta['project']
@@ -76,7 +77,7 @@ foreach ($t in $targets) {
     if ($LASTEXITCODE -ne 0) {
         & git -C $Root merge --abort 2>&1 | Out-Null
         Write-Output "競合: $($t.Id) は merge できませんでした。merge を取り消しました。"
-        Write-Output "      task/$($t.Id) を $release に合わせて直してから、もう一度実行してください。"
+        Write-Output "      task/$($t.Id) を $release に合わせて直してから、もう一度 /integrate（まとめ役なら /run）を使ってください。"
         break
     }
     # 状態を完了にし、レビュー結果と一緒に commit する

@@ -12,7 +12,7 @@ user-invocable: false
 
 | ファイル | 中身 | 誰が書くか |
 |---|---|---|
-| `team/scope.json` | 担当範囲の地図（own：自チーム、others：他チームとその範囲、exclude：対象外） | planner が下書き → 人が `tools/apply-team-profile.ps1` で反映 |
+| `team/scope.json` | 担当範囲の地図（own：自チーム、others：他チームとその範囲、exclude：対象外） | planner が下書き → 人が `/apply-knowledge` で反映 |
 | `team/features.md` | 機能の索引（機能、キーワード、入口の関数・ファイル、関連ファイル、根拠の案件） | 同上 |
 | `impact/<案件ID>.md` | 案件ごとの影響調査の記録（対象ファイルと結果：変更あり、変更なし（調べすぎ）、後から追加。他チームへの依頼。振り返り） | 完了確認で main に merge したときに自動で書かれる |
 
@@ -48,4 +48,4 @@ user-invocable: false
    - exclude：外部ライブラリ、生成されたコードなど、どの案件でも直さないフォルダ
    - 根拠の弱いもの（1案件だけ）は入れない。迷ったら入れずに、人への報告に書く
 3. 機能の索引を `knowledge/inbox/team-features-draft.md` に書く（形式は `templates/team-features.md`）。根拠に案件IDを書く
-4. 人に、下書きの場所と、根拠の弱かったものを報告する。反映（`tools/apply-team-profile.ps1`）は人が行う
+4. 人に、下書きの場所と、根拠の弱かったものを報告する。反映は、人が `/apply-knowledge` で行う

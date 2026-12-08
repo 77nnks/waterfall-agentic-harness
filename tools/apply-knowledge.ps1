@@ -87,7 +87,7 @@ foreach ($s in (Get-MarkdownSections -Text $fm.Body -Level 2 -LineOffset $fm.Bod
 if ($actions.Count -eq 0 -and $errors.Count -eq 0) { [void]$errors.Add('候補（## 候補N）が1つもありません') }
 if ($errors.Count -gt 0) {
     foreach ($e in $errors) { Write-Output "エラー: $e" }
-    Write-Output '何も変更していません。提案ファイルを直してから、もう一度実行してください。'
+    Write-Output '何も変更していません。提案ファイルを直してから、もう一度 /apply-knowledge を使ってください。'
     exit 1
 }
 

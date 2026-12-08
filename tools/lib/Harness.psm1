@@ -410,6 +410,13 @@ function Get-OrchestratorLock {
     return $l
 }
 
+function Test-OtherOrchestrator {
+    # ほかのプロセスでまとめ役が動いていれば $true（まとめ役の中から呼ばれたときは、同じプロセスなので $false）
+    param([Parameter(Mandatory)][string]$Root)
+    $l = Get-OrchestratorLock $Root
+    return ($null -ne $l -and [int]$l.pid -ne $PID)
+}
+
 function Set-OrchestratorLock {
     param([Parameter(Mandatory)][string]$Root, [switch]$Clear)
     $f = Join-Path $Root '.harness/run-project.lock'
@@ -932,8 +939,10 @@ function Get-ReleaseBranch {
 # ---------------------------------------------------------------- フック
 
 # ファイルを編集するツール名（Copilot CLI / Copilotハーネス）
-$script:FileEditTools = @('create', 'edit', 'str_replace_editor', 'apply_patch', 'write', 'Write', 'Edit', 'MultiEdit')
-$script:ShellTools = @('bash', 'powershell', 'Bash', 'PowerShell', 'shell')
+# Copilot（CLI、VS Code の Copilot の実行環境）の名前に加えて、VS Code の Local の実行環境の名前も受ける
+$script:FileEditTools = @('create', 'edit', 'str_replace_editor', 'apply_patch', 'write', 'Write', 'Edit', 'MultiEdit',
+    'create_file', 'replace_string_in_file', 'multi_replace_string_in_file', 'insert_edit_into_file', 'edit_file')
+$script:ShellTools = @('bash', 'powershell', 'Bash', 'PowerShell', 'shell', 'run_in_terminal')
 
 function Read-HookPayload {
     # 標準入力の JSON を読み、ツール名・引数・作業ディレクトリをそろえて返す

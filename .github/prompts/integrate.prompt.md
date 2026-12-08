@@ -8,4 +8,4 @@ agent: operator
 
 1. `tools/integrate-tasks.ps1 -Path tasks/${input:project}.md` を実行する
 2. 取り込んだタスク、取り込めなかったタスクと理由、注意をまとめる
-3. 次にすることを案内する（残りのタスクがあれば `/start-wave`、全部終わっていれば `/it` または `/complete`）
+3. 次にすることを案内する（残りのタスクがあれば `/start-wave`、全部終わっていれば `/complete`）

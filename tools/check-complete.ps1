@@ -33,6 +33,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'lib/Harness.psm1') -Force
 if (-not $Root) { $Root = Get-RepoRoot (Split-Path -Parent ([System.IO.Path]::GetFullPath($Path))) }
+if ($Merge -and (Test-OtherOrchestrator $Root)) { Write-Output "エラー: まとめ役（/run）が動いています。同じリポジトリで commit やブランチの切り替えが重なると壊れるので、終わってからもう一度使ってください（動いていないのに出るときは .harness/run-project.lock を消す）。"; exit 1 }
 
 $parsed = Get-TaskList $Path
 $projectId = $parsed.Meta['project']
