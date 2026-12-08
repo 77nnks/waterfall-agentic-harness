@@ -104,7 +104,8 @@ Copilot のチャット（エージェント）で、次の4つを1つずつ依�
 ### 準備
 
 1. Copilot CLI を公式の手順で入れ、`copilot --version` が動くことと、ログイン済みであることを確認する
-2. ハーネスのリポジトリで、試し用の一式（`samples/trial/`）から試し用の案件のリポジトリを作る。本番の案件や既存システムは使わず、ハーネスのリポジトリの設定も書き換えない
+2. Copilot CLI に、案件のリポジトリを置くフォルダごと信頼させる（例：`C:\dev\projects`、試しなら `C:\dev\harness-trial`）。そのフォルダでターミナルを開いて `copilot` を起動し、「このフォルダを記憶する」を選ぶ。タスクの worktree はリポジトリの隣（`<リポジトリ名>-worktrees`）にできるので、リポジトリのフォルダだけを信頼すると、worktree でフックが読まれないおそれがある（`/setup` の診断で「Copilot CLI の信頼」として確かめられる）
+3. ハーネスのリポジトリで、試し用の一式（`samples/trial/`）から試し用の案件のリポジトリを作る。本番の案件や既存システムは使わず、ハーネスのリポジトリの設定も書き換えない
    ```powershell
    pwsh -NoProfile -ExecutionPolicy Bypass -File samples/trial/start-trial.ps1 -Dir C:\dev\harness-trial
    cd C:\dev\harness-trial\P-TRIAL

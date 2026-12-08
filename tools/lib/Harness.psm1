@@ -846,10 +846,35 @@ function Invoke-CommandLine {
 
 # ---------------------------------------------------------------- 設定と汎用ナレッジ
 
-function Get-HarnessConfig {
-    # PCごとの設定（.harness/config.json）。なければ空のオブジェクト
+function Get-MainWorktreeRoot {
+    # タスクの worktree から、元のリポジトリ（main worktree）のフォルダを返す。worktree でなければ $Root のまま
     param([Parameter(Mandatory)][string]$Root)
-    $file = Join-Path $Root '.harness/config.json'
+    $gcd = (& git -C $Root rev-parse --git-common-dir 2>$null | Select-Object -First 1)
+    if (-not $gcd) { return $Root }
+    if (-not [System.IO.Path]::IsPathRooted($gcd)) { $gcd = [System.IO.Path]::Combine($Root, $gcd) }
+    $gcd = [System.IO.Path]::GetFullPath($gcd).TrimEnd('\', '/')
+    if ((Split-Path -Leaf $gcd) -ne '.git') { return $Root }
+    return (Split-Path -Parent $gcd)
+}
+
+function Get-HarnessSettingFile {
+    # PCごとの設定ファイル（.harness/<名前>）の場所。Git に入れないので、タスクの worktree にはない。
+    #   そのときは元のリポジトリのものを使う（worktree でも、既存システムの保護と NGワードが効くように）
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Name)
+    $f = Join-Path $Root ".harness/$Name"
+    if (Test-Path -LiteralPath $f) { return $f }
+    $main = Get-MainWorktreeRoot $Root
+    if ($main -ne $Root) {
+        $g = Join-Path $main ".harness/$Name"
+        if (Test-Path -LiteralPath $g) { return $g }
+    }
+    return $f
+}
+
+function Get-HarnessConfig {
+    # PCごとの設定（.harness/config.json）。なければ空のオブジェクト。タスクの worktree では元のリポジトリのもの
+    param([Parameter(Mandatory)][string]$Root)
+    $file = Get-HarnessSettingFile $Root 'config.json'
     if (-not (Test-Path -LiteralPath $file)) { return [pscustomobject]@{} }
     try { return ((Read-Utf8File $file) | ConvertFrom-Json) } catch { return [pscustomobject]@{} }
 }
@@ -860,7 +885,7 @@ function Get-SharedKnowledgeDir {
     $cfg = Get-HarnessConfig $Root
     $p = $cfg.sharedKnowledge
     if (-not $p) { return $null }
-    if (-not [System.IO.Path]::IsPathRooted($p)) { $p = [System.IO.Path]::Combine($Root, $p) }
+    if (-not [System.IO.Path]::IsPathRooted($p)) { $p = [System.IO.Path]::Combine((Split-Path -Parent (Split-Path -Parent (Get-HarnessSettingFile $Root 'config.json'))), $p) }
     $p = [System.IO.Path]::GetFullPath($p)
     if (-not (Test-Path -LiteralPath $p -PathType Container)) { return $null }
     return $p.TrimEnd('\', '/')

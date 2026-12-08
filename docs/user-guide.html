@@ -70,7 +70,8 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
   <figure><img src="images/setup.svg" alt="新しい環境への導入の手順図：前提のツール、ハーネスの取得、VS Code で開いて /setup、/setup が聞くこと、モデルID、診断の結果、案件ごとの /new-project"><figcaption>マゼンタの枠が人の作業、白い枠が以前の環境から持ち込むときの作業です。</figcaption></figure>
 
   <h3>1. 前提のツール</h3>
-  <p>Git for Windows、VS Code（GitHub Copilot）、PowerShell 7（<code>pwsh</code>）。まとめ役を使うなら Copilot CLI。静的解析（cppcheck など）とビルドはハーネスでは行わないので、入っていなくても進められます。</p>
+  <p>Git for Windows、VS Code（GitHub Copilot）、PowerShell 7（<code>pwsh</code>）。まとめ役を使うなら Copilot CLI。静的解析（cppcheck など）とビルドはハーネスでは行わないので、入っていなくても進められます。リポジトリはローカルだけで管理できます（リモートは使いません）。</p>
+  <p class="note">まとめ役を使うときは、Copilot CLI に案件のリポジトリを置くフォルダごと（例：<code>C:\dev\projects</code>）信頼させます。そのフォルダでターミナルを開いて <code>copilot</code> を起動し、「このフォルダを記憶する」を選びます。タスクの worktree がリポジトリの隣にできるためです。<code>/setup</code> の診断で確かめられます。</p>
 
   <h3>2. ハーネスを手元に置く</h3>
   <p>GitHub に届く環境なら clone します（VS Code の「リポジトリのクローン」でもかまいません）。届かない環境では、届くPCで ZIP をダウンロードして持ち込み、展開してから <code>git init</code> と最初の commit をします。</p>

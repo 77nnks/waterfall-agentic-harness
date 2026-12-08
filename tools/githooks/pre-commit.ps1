@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 2. NGワード
-$ngFile = Join-Path $root '.harness/ng-words.txt'
+$ngFile = Get-HarnessSettingFile $root 'ng-words.txt'   # タスクの worktree では元のリポジトリのもの
 if (Test-Path -LiteralPath $ngFile) {
     $words = @(Get-TextLines (Read-Utf8File $ngFile) | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and -not $_.StartsWith('#') })
     if ($words.Count -gt 0) {

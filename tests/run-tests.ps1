@@ -527,6 +527,15 @@ try {
     $r = Invoke-Script (Join-Path $tools 'doctor.ps1') -WorkDir $work
     Assert ($r.Out -match '診断：NG \d+ 件' -and $r.Out -match 'Git のフック') '環境を診断して結果を表示する' ($r.Out + $r.Err)
     Assert ($r.Out -notmatch 'ビルド') '診断にビルドの項目はない' $r.Out
+    # Copilot CLI が、リポジトリの親のフォルダ（worktree も入る）を信頼しているか
+    $ch = Join-Path $tmp 'copilot-home'
+    Write-Utf8File (Join-Path $ch 'config.json') (@{ trusted_folders = @((Join-Path $tmp 'other')) } | ConvertTo-Json)
+    $old = $env:COPILOT_HOME; $env:COPILOT_HOME = $ch
+    $r1 = Invoke-Script (Join-Path $tools 'doctor.ps1') -WorkDir $work
+    Write-Utf8File (Join-Path $ch 'config.json') (@{ trusted_folders = @($tmp) } | ConvertTo-Json)
+    $r2 = Invoke-Script (Join-Path $tools 'doctor.ps1') -WorkDir $work
+    $env:COPILOT_HOME = $old
+    Assert ($r1.Out -match 'Copilot CLI の信頼.*信頼したフォルダにありません' -and $r2.Out -match 'Copilot CLI の信頼.*信頼済み') '診断で、Copilot CLI がリポジトリの親のフォルダを信頼しているかを確かめる' ($r1.Out + $r2.Out)
 
     # ------------------------------------------------------------ 導入と案件の開始
     Write-Output 'install-harness / new-project'
@@ -836,6 +845,19 @@ try {
     Assert ($missing.Count -eq 0 -and $badRef.Count -eq 0) '人の操作ごとにチャットの依頼があり、あるスクリプトだけを使う' (($missing + $badRef) -join ', ')
     $ag = Read-Utf8File (Join-Path $pr '.github/agents/operator.agent.md')
     Assert (@($ops | Where-Object { $ag -notmatch "/$_\b" }).Count -eq 0) '操作役の一覧に、すべての依頼がある'
+    # タスクの worktree には .harness/ の設定がない（Git に入れない）。元のリポジトリのものを使う
+    $prwt = Join-Path $tmp 'pr-wt'
+    Invoke-Git $pr worktree add -q -b tmp-wt $prwt
+    Write-Utf8File (Join-Path $pr '.harness/ng-words.txt') "SecretClient`n"
+    $x = Invoke-Script (Join-Path $prwt 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'edit' @{ path = (Join-Path $sys 'EC/src/config/loader.cpp') } $prwt) -WorkDir $prwt
+    Write-Utf8File (Join-Path $prwt 'note.txt') "SecretClient`n"
+    Invoke-Git $prwt add note.txt
+    & git -C $prwt commit -q -m '[DOCS] memo' 2>&1 | Out-Null
+    $committed = ($LASTEXITCODE -eq 0)
+    Assert ($x.Out -match 'deny' -and -not $committed -and (Get-HarnessConfig $prwt).systems) 'タスクの worktree でも、元のリポジトリの設定で既存システムを守り、NGワードの commit を止める' $x.Out
+    Invoke-Git $pr worktree remove --force $prwt
+    Invoke-Git $pr branch -q -D tmp-wt
+    Remove-Item (Join-Path $pr '.harness/ng-words.txt')
     $r = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'edit' @{ path = '.harness/ng-words.txt' } $pr) -WorkDir $pr
     $r2 = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'edit' @{ path = 'docs/design/P-DIR.html' } $pr) -WorkDir $pr
     Assert ($r.Out -notmatch 'deny' -and $r2.Out -match 'deny') '操作役が直接編集できるのは .harness/ だけ（設計書はスクリプトで書く）' ($r.Out + $r2.Out)

@@ -82,6 +82,19 @@ $cfgAll = Get-HarnessConfig $Root
 $agentCmd = $(if ($cfgAll.agent -and $cfgAll.agent.command) { [string]$cfgAll.agent.command } else { 'copilot' })
 if (Get-Command $agentCmd -ErrorAction SilentlyContinue) { Add-Result 'エージェントの呼び出し' 'OK' $agentCmd }
 else { Add-Result 'エージェントの呼び出し' '注意' "$agentCmd が見つかりません（まとめ役 /run が使えません）" 'Copilot CLI を公式の手順で入れて、PATH を通してください' }
+# Copilot CLI が信頼したフォルダ（~/.copilot/config.json の trusted_folders）。
+#   タスクの worktree はリポジトリの隣（<リポジトリ>-worktrees）にできるので、親のフォルダごと信頼していないと、
+#   worktree でフックやリポジトリの設定が読まれないおそれがある
+if ($agentCmd -eq 'copilot') {
+    $home2 = $(if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HOME '.copilot' })
+    $cc = Join-Path $home2 'config.json'
+    $parent = Split-Path -Parent $Root
+    $trusted = @()
+    if (Test-Path -LiteralPath $cc) { try { $trusted = @(((Read-Utf8File $cc) | ConvertFrom-Json).trusted_folders) } catch { } }
+    $ok = @($trusted | Where-Object { $_ -and (Test-IsUnderPath $parent ([string]$_)) }).Count -gt 0
+    if ($ok) { Add-Result 'Copilot CLI の信頼' 'OK' "$parent を信頼済み（worktree も含む）" }
+    else { Add-Result 'Copilot CLI の信頼' '注意' "$parent が信頼したフォルダにありません" "まとめ役（/run）はタスクの worktree（$((Split-Path -Leaf $Root))-worktrees）でも動きます。$parent でターミナルを開いて copilot を起動し、「このフォルダを記憶する」を選んでください（$cc の trusted_folders に入る）" }
+}
 
 # 修正コメント
 $cm = Join-Path $Root 'lint/change-marker.json'

@@ -88,7 +88,7 @@
 
 ![新しい環境への導入](docs/images/setup.svg)
 
-前提：Windows、Git for Windows、VS Code（GitHub Copilot）、PowerShell 7（`pwsh`）。まとめ役を使うなら Copilot CLI。静的解析（cppcheck など）とビルドはハーネスでは行わないので、入っていなくても進められます。
+前提：Windows、Git for Windows、VS Code（GitHub Copilot）、PowerShell 7（`pwsh`）。まとめ役を使うなら Copilot CLI。静的解析（cppcheck など）とビルドはハーネスでは行わないので、入っていなくても進められます。リポジトリはローカルだけで管理できます（GitHub などのリモートは使いません。`git init` しただけのリポジトリでも、最初の commit は自動で作ります）。まとめ役を使うときは、Copilot CLI に案件のリポジトリを置くフォルダごと信頼させます（タスクの worktree がリポジトリの隣にできるため。`/setup` の診断で確かめられる）。
 
 **人は PowerShell のコマンドを打ちません。** 操作はすべて VS Code の Copilot Chat で、決まった依頼（`/setup` など）を使って頼みます。依頼を受けた操作役（`operator` エージェント）が、裏で決まったスクリプト（`tools/*.ps1`）を実行し、結果をまとめて返します。設計の承認と main への merge は、操作役が中身を見せて「はい」を待ってから行います。
 
