@@ -92,7 +92,14 @@ if ($agentCmd -eq 'copilot') {
     $trusted = @()
     if (Test-Path -LiteralPath $cc) { try { $trusted = @(((Read-Utf8File $cc) | ConvertFrom-Json).trusted_folders) } catch { } }
     $ok = @($trusted | Where-Object { $_ -and (Test-IsUnderPath $parent ([string]$_)) }).Count -gt 0
-    if ($ok) { Add-Result 'Copilot CLI の信頼' 'OK' "$parent を信頼済み（worktree も含む）" }
+    $isHarnessRepo = (Test-Path -LiteralPath (Join-Path $Root 'tests/run-tests.ps1')) -and (Test-Path -LiteralPath (Join-Path $Root 'samples/trial'))
+    if ($isHarnessRepo) {
+        # ハーネスのリポジトリでは、案件のリポジトリを置くフォルダが分からないので、信頼したフォルダを示すだけ
+        $list = @($trusted | Where-Object { $_ }) -join '、'
+        if ($list) { Add-Result 'Copilot CLI の信頼' 'OK' "信頼したフォルダ：$list（案件のリポジトリは、この下に作ると worktree も含めて信頼される）" }
+        else { Add-Result 'Copilot CLI の信頼' '注意' '信頼したフォルダがありません' "まとめ役（/run）を使うなら、案件のリポジトリを置くフォルダ（例：C:\dev\projects）でターミナルを開いて copilot を起動し、「このフォルダを記憶する」を選んでください" }
+    }
+    elseif ($ok) { Add-Result 'Copilot CLI の信頼' 'OK' "$parent を信頼済み（worktree も含む）" }
     else { Add-Result 'Copilot CLI の信頼' '注意' "$parent が信頼したフォルダにありません" "まとめ役（/run）はタスクの worktree（$((Split-Path -Leaf $Root))-worktrees）でも動きます。$parent でターミナルを開いて copilot を起動し、「このフォルダを記憶する」を選んでください（$cc の trusted_folders に入る）" }
 }
 

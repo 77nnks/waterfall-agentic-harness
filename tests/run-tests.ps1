@@ -855,6 +855,13 @@ try {
     & git -C $prwt commit -q -m '[DOCS] memo' 2>&1 | Out-Null
     $committed = ($LASTEXITCODE -eq 0)
     Assert ($x.Out -match 'deny' -and -not $committed -and (Get-HarnessConfig $prwt).systems) 'タスクの worktree でも、元のリポジトリの設定で既存システムを守り、NGワードの commit を止める' $x.Out
+    $pcfg = (Read-Utf8File (Join-Path $pr '.harness/config.json')) | ConvertFrom-Json
+    $pcfg | Add-Member -NotePropertyName hookLog -NotePropertyValue $true -Force
+    Write-Utf8File (Join-Path $pr '.harness/config.json') ($pcfg | ConvertTo-Json -Depth 5)
+    $null = Invoke-Script (Join-Path $prwt 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'edit' @{ path = 'note2.txt' } $prwt) -WorkDir $prwt
+    Assert ((Test-Path (Join-Path $pr '.harness/hook-log.jsonl')) -and -not (Test-Path (Join-Path $prwt '.harness/hook-log.jsonl'))) 'タスクの worktree のフックの記録は、元のリポジトリに残す（worktree は統合のあとで消える）'
+    $pcfg.hookLog = $false
+    Write-Utf8File (Join-Path $pr '.harness/config.json') ($pcfg | ConvertTo-Json -Depth 5)
     Invoke-Git $pr worktree remove --force $prwt
     Invoke-Git $pr branch -q -D tmp-wt
     Remove-Item (Join-Path $pr '.harness/ng-words.txt')

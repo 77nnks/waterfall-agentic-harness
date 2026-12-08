@@ -170,6 +170,7 @@
 | セットアップは設定ファイル1つ。既存システムは EC・UI のように場所も言語も別々に書ける。足りないものは注意だけ | `.harness/config.json`、`templates/harness-config.json`、`add-system.ps1 -Lang` |
 | まとめ役は残すが、注意では止まらず最後まで進める。未承認の設計項目のタスクは始めない（設計の承認は人のゲート） | `run-project.ps1`、`schedule-tasks.ps1` |
 | 完了確認は表示が中心。×（未完了）と △（参考の注意）を見て、人の判断で merge する | `check-complete.ps1` |
+| 総点検の続き（12月9日）：タスクの worktree からのフックの記録（hookLog）を元のリポジトリに残す（worktree と一緒に消えていた）。ハーネスのリポジトリの診断では、信頼したフォルダを示すだけにする。commit-msg の案内をチャットの依頼に直す | `pre-tool-use.ps1`、`doctor.ps1`、`commit-msg.ps1` |
 | 総点検（12月9日）：タスクの worktree では、Git に入れない設定（`.harness/config.json`、`.harness/ng-words.txt`）を元のリポジトリから読む（worktree で既存システムの保護と NGワードが効かなかった）。診断で、Copilot CLI が worktree を含む親のフォルダを信頼しているかを確かめる | `Get-HarnessSettingFile`、`Get-HarnessConfig`、`pre-commit.ps1`、`doctor.ps1` |
 | ローカルだけのリポジトリでの worktree（12月9日）：commit がない・ハーネスが commit されていないリポジトリでは、最初の commit とハーネスの commit を自動で作る。worktree を作る前に作業中の変更を commit し、手で消した worktree の記録を片付ける。merge 先は main がなければ master。worktree を消せないときは、開いたままのウィンドウを閉じるよう案内する | `Save-HarnessCommit`、`Get-MainBranch`、`new-project.ps1`、`schedule-tasks.ps1`、`integrate-tasks.ps1`、`check-complete.ps1`、`doctor.ps1` |
 | 全体の見直し（12月8日）：operator のシェルをハーネスのスクリプト1つずつに制限、まとめ役の実行中は人の依頼の承認・統合・merge を重ねない、VS Code の Local の実行環境のツール名にもフックを対応、スクリプト・テンプレート・エージェント向けの文書に残っていた「人がコマンドを実行する」案内をチャットの依頼に直す | `tools/hooks/pre-tool-use.ps1`、`Test-OtherOrchestrator`、`.github/`、`templates/`、`knowledge/README.md` |

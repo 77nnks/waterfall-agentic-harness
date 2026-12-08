@@ -18,7 +18,7 @@
     3. operator（人の依頼で操作する役）のシェルは、ハーネスのスクリプト（tools/*.ps1）を1つ実行するコマンドだけを通す
   それ以外（Web、git の操作、スクリプトの実行など）は止めない。
 
-  .harness/config.json に "hookLog": true を書くと、受け取った入力を .harness/hook-log.jsonl に記録する
+  .harness/config.json に "hookLog": true を書くと、受け取った入力を .harness/hook-log.jsonl に記録する（タスクの worktree からの分も、元のリポジトリに残す）
   （ツールの引数の形を実機で確認するため）。
 #>
 param([string]$Agent)
@@ -56,7 +56,10 @@ $config = Get-HarnessConfig $root
 if ($config.hookLog -eq $true) {
     try {
         $line = (@{ time = (Get-Date -Format o); hook = 'preToolUse'; agent = $Agent; payload = $payload.Raw } | ConvertTo-Json -Compress -Depth 10)
-        [System.IO.File]::AppendAllText((Join-Path $root '.harness/hook-log.jsonl'), $line + "`n", (New-Object System.Text.UTF8Encoding($false)))
+        # タスクの worktree は統合のあとで消えるので、記録は元のリポジトリに残す（cwd で、どの worktree からかが分かる）
+        $logDir = Join-Path (Get-MainWorktreeRoot $root) '.harness'
+        if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+        [System.IO.File]::AppendAllText((Join-Path $logDir 'hook-log.jsonl'), $line + "`n", (New-Object System.Text.UTF8Encoding($false)))
     } catch { }
 }
 $systemRoots = Get-SystemRoots $root
