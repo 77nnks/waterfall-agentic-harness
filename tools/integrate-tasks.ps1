@@ -95,6 +95,7 @@ foreach ($t in $targets) {
 
 # worktree とブランチの片付け
 if (-not $KeepWorktrees) {
+    & git -C $Root worktree prune 2>&1 | Out-Null
     $wtList = & git -C $Root worktree list --porcelain
     foreach ($t in $merged) {
         $wtPath = $null; $cur = $null
@@ -106,7 +107,7 @@ if (-not $KeepWorktrees) {
             $info = Join-Path $wtPath '.harness/current-task.json'
             if (Test-Path -LiteralPath $info) { Remove-Item -LiteralPath $info -Force }
             & git -C $Root worktree remove $wtPath 2>&1 | Out-Null
-            if ($LASTEXITCODE -ne 0) { Write-Output "worktree を削除できませんでした（commit していない変更があります）: $wtPath"; continue }
+            if ($LASTEXITCODE -ne 0) { Write-Output "worktree を削除できませんでした（commit していない変更があるか、VS Code などで開いたままです。閉じてから、もう一度 /integrate を使ってください）: $wtPath"; continue }
         }
         & git -C $Root branch -d "task/$($t.Id)" 2>&1 | Out-Null
         Write-Output "片付け: task/$($t.Id)"

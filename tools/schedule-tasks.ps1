@@ -132,6 +132,19 @@ if ($Wave -lt 1 -or $Wave -gt $waves.Count) { Write-Output "ウェーブ $Wave �
 if (-not $WorktreeDir) {
     $WorktreeDir = Join-Path (Split-Path -Parent $Root) ((Split-Path -Leaf $Root) + '-worktrees')
 }
+# worktree は commit から作るので、commit していないものは入らない。先に記録する
+$hc = Save-HarnessCommit $Root
+if ($hc -eq 'エラー') { Write-Output 'エラー: ハーネスのファイルを commit できませんでした。'; exit 1 }
+if ($hc) { Write-Output "注意: $hc" }
+$work = @(& git -C $Root status --porcelain --untracked-files=all -- tasks 01_変更前 02_変更後 2>$null)
+if ($work.Count -gt 0) {
+    & git -C $Root add -A -- tasks 01_変更前 02_変更後 2>&1 | Out-Null
+    & git -C $Root commit -q -m "[TASKS] worktree を作る前に、作業中の変更を記録する" 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Output 'エラー: 作業中の変更（tasks、01_変更前、02_変更後）を commit できませんでした。worktree に入らないので、先に直してください。'; exit 1 }
+    Write-Output "注意: commit していなかった変更（$($work.Count) 件）を commit しました。worktree はこの commit から作ります。"
+}
+# 手で消した worktree の記録を片付ける（残っていると、同じ場所に作れない）
+& git -C $Root worktree prune 2>&1 | Out-Null
 $tasksRepoPath = ConvertTo-RepoPath $Path $Root
 $created = @()
 foreach ($id in $waves[$Wave - 1].Tasks) {

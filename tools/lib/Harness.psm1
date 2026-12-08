@@ -410,6 +410,48 @@ function Get-OrchestratorLock {
     return $l
 }
 
+function Test-HasCommit {
+    # リポジトリに commit が1つでもあれば $true（git init しただけなら $false）
+    param([Parameter(Mandatory)][string]$Root)
+    & git -C $Root rev-parse --verify -q HEAD 2>$null | Out-Null
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Get-MainBranch {
+    # merge 先のブランチ：main があれば main、なければ master、どちらもなければ main
+    param([Parameter(Mandatory)][string]$Root)
+    foreach ($b in @('main', 'master')) {
+        & git -C $Root show-ref --verify --quiet "refs/heads/$b"
+        if ($LASTEXITCODE -eq 0) { return $b }
+    }
+    return 'main'
+}
+
+function Get-HarnessPaths {
+    # ハーネスが入れるファイルとフォルダ（tools/install-harness.ps1 と同じ）
+    return @('AGENTS.md', '.gitattributes', '.gitignore',
+        '.github/agents', '.github/skills', '.github/hooks', '.github/instructions', '.github/prompts', '.github/copilot-instructions.md',
+        '.githooks', 'tools', 'templates', 'lint', 'knowledge/README.md', 'knowledge/categories.md', 'docs/harness')
+}
+
+function Save-HarnessCommit {
+    # commit されていないハーネスのファイルを commit する。commit が1つもなければ main に最初の commit を作る
+    #   ローカルだけのリポジトリでは、git init のあとに commit しないまま使い始めることがある。
+    #   ハーネスが commit されていないと、タスクの worktree（commit から作る）にハーネスが入らない
+    param([Parameter(Mandatory)][string]$Root)
+    $first = -not (Test-HasCommit $Root)
+    if ($first) { & git -C $Root symbolic-ref HEAD refs/heads/main 2>&1 | Out-Null }
+    $paths = @(Get-HarnessPaths | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) })
+    $new = @()
+    if ($paths.Count -gt 0) { $new = @(& git -C $Root ls-files --others --exclude-standard -- $paths 2>$null) }
+    if ($new.Count -eq 0 -and -not $first) { return $null }
+    if ($new.Count -gt 0) { & git -C $Root add -- $new 2>&1 | Out-Null }
+    $msg = $(if ($first) { '[HARNESS] 最初の commit（ハーネスを導入する）' } else { '[HARNESS] commit されていなかったハーネスのファイルを記録する' })
+    & git -C $Root commit -q --allow-empty -m $msg 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { return 'エラー' }
+    return $msg
+}
+
 function Test-OtherOrchestrator {
     # ほかのプロセスでまとめ役が動いていれば $true（まとめ役の中から呼ばれたときは、同じプロセスなので $false）
     param([Parameter(Mandatory)][string]$Root)

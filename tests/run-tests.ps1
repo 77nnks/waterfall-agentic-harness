@@ -167,6 +167,23 @@ try {
     Assert (@(& git -C $work status --porcelain -- tasks/P-SAMPLE.md).Count -eq 0) '状態の変更が commit されている'
     $r = Invoke-Script (Join-Path $tools 'schedule-tasks.ps1') @('-Path', 'tasks/P-SAMPLE.md') -WorkDir $work
     Assert ($r.Out -match '待ち.*T-002' -and $r.Out -match 'T-004') '実装中のタスクとファイルが重なるもの・依存するものは待ちになる' $r.Out
+    # commit していない変更と、手で消した worktree
+    Remove-Item -Recurse -Force (Join-Path $wt 'T-001')
+    $t = (Read-Utf8File (Join-Path $work 'tasks/P-SAMPLE.md')) -replace '(?s)(## T-001.*?- 状態: )実装中', '$1未着手'
+    Write-Utf8File (Join-Path $work 'tasks/P-SAMPLE.md') $t
+    Write-Utf8File (Join-Path $work '02_変更後/EC/docs/memo.txt') "memo`n"
+    $r = Invoke-Script (Join-Path $tools 'schedule-tasks.ps1') @('-Path', 'tasks/P-SAMPLE.md', '-CreateWorktrees') -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -match 'commit していなかった変更' -and @(& git -C $work status --porcelain -- 02_変更後).Count -eq 0 -and (Test-Path (Join-Path $wt 'T-001/.harness/current-task.json'))) 'commit していない変更は先に commit し、手で消した worktree の跡があっても作り直せる' ($r.Out + $r.Err)
+    # git init しただけのリポジトリ（ローカルだけで管理）でも、main とハーネスの commit を作ってから始める
+    $bare = Join-Path $tmp 'fresh'
+    New-Item -ItemType Directory -Path $bare -Force | Out-Null
+    Invoke-Git $bare init -q
+    $r = Invoke-Script (Join-Path (Split-Path -Parent $here) 'tools/install-harness.ps1') @('-Target', $bare) -WorkDir (Split-Path -Parent $here)
+    $r = Invoke-Script (Join-Path $bare 'tools/new-project.ps1') @('-Id', 'P-FRESH', '-Name', 'x') -WorkDir $bare
+    $mainOk = $false; & git -C $bare show-ref --verify --quiet refs/heads/main; if ($LASTEXITCODE -eq 0) { $mainOk = $true }
+    $tracked = @(& git -C $bare ls-files -- tools/lib/Harness.psm1 .github/prompts/run.prompt.md)
+    Assert ($r.Code -eq 0 -and $mainOk -and $tracked.Count -eq 2 -and $r.Out -match '最初の commit') 'commit のないリポジトリでも、main にハーネスを commit してから統合ブランチを作る' ($r.Out + $r.Err)
+    Assert ((Get-MainBranch $bare) -eq 'main') 'merge 先は main'
 
     # ------------------------------------------------------------ lint-findings
     Write-Output 'lint-findings'

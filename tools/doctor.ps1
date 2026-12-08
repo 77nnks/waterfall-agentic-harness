@@ -28,6 +28,12 @@ $gv = (& git --version 2>$null)
 if ($gv) { Add-Result 'Git' 'OK' "$gv" } else { Add-Result 'Git' 'NG' '見つかりません' 'Git for Windows を入れてください' }
 & git -C $Root rev-parse --is-inside-work-tree 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) { Add-Result 'リポジトリ' 'NG' "$Root は Git リポジトリではありません" '対象のリポジトリで実行してください' }
+elseif (-not (Test-HasCommit $Root)) { Add-Result 'Git の履歴' '注意' 'commit がまだありません（git init しただけ）' '案件を作るとき（/new-project）に、最初の commit を自動で作ります' }
+else {
+    $untracked = @(& git -C $Root ls-files --others --exclude-standard -- tools .github .githooks 2>$null)
+    if ($untracked.Count -gt 0) { Add-Result 'Git の履歴' '注意' "commit されていないハーネスのファイルが $($untracked.Count) 件あります" 'タスクの worktree に入りません。/start-wave か /run のときに自動で commit します' }
+    else { Add-Result 'Git の履歴' 'OK' ("merge 先：" + (Get-MainBranch $Root)) }
+}
 
 # Git のフック
 $hp = (& git -C $Root config core.hooksPath 2>$null)

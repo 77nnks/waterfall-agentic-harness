@@ -101,6 +101,10 @@ if ($Dir) {
     exit $code
 }
 if ($systemSpecs.Count -gt 0) { Set-ProjectSystems $Root }
+# git init しただけ、またはハーネスを commit していないリポジトリでは、先に記録する（タスクの worktree にハーネスが入るように）
+$hc = Save-HarnessCommit $Root
+if ($hc -eq 'エラー') { Write-Output 'エラー: ハーネスのファイルを commit できませんでした（NGワードなら、該当のファイルを直してください）。'; exit 1 }
+if ($hc) { Write-Output "注意: $hc" }
 $release = Get-ReleaseBranch $Id
 & git -C $Root show-ref --verify --quiet "refs/heads/$release"
 if ($LASTEXITCODE -eq 0) { Write-Output "エラー: ブランチ $release は既にあります。"; exit 1 }
