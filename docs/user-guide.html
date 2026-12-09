@@ -84,14 +84,12 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
   <ol class="steps">
     <li><b>汎用ナレッジの置き場所</b>：案件をまたいで引き継ぐ指摘の置き場所（任意。なければ作る）</li>
     <li><b>担当者の名前</b>：<code>.c</code>・<code>.cpp</code> の修正コメントに入れる名前（任意）</li>
-    <li><b>NGワード</b>：客先名など commit に含めてはいけない語（任意。ここだけは commit を止めます）</li>
   </ol>
-  <p>答えは <code>.harness/config.json</code> と <code>.harness/ng-words.txt</code> に入ります（Git には入りません）。エージェントのモデルIDは、VS Code で <code>.github/agents/*.agent.md</code> の <code>model</code> の行を編集し、補完に出る値に合わせます。</p>
+  <p>答えは <code>.harness/config.json</code> に入ります（Git には入りません）。エージェントのモデルIDは、VS Code で <code>.github/agents/*.agent.md</code> の <code>model</code> の行を編集し、補完に出る値に合わせます。</p>
 
   <h3>以前の環境から持ち込むもの</h3>
   <ul>
     <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、<code>/setup</code> の入力画面でその場所を入れます</li>
-    <li><b>NGワード</b>：<code>.harness/ng-words.txt</code> は Git に入らないので、コピーするか <code>/setup</code> の入力画面で入れます</li>
     <li><b>進行中の案件のリポジトリ</b>：ハーネスのリポジトリで <code>/update-harness</code> を使い、新しい版にします。案件で書き換えた設定（<code>lint/change-marker.json</code> など）は残ります</li>
   </ul>
   <p class="note">以前の版（チェックで止める作り）は、ブランチ <code>archive/v1-full</code> に残しています。</p>
@@ -179,7 +177,7 @@ tr.g td:first-child{border-left:4px solid var(--hum)}
 <script>
 {
 const rows = [
-  ['PCごとに1回', '/setup（ハーネスのリポジトリ）', '入力画面で、汎用ナレッジ、担当者名、NGワードを入れる。環境の診断も行う'],
+  ['PCごとに1回', '/setup（ハーネスのリポジトリ）', '入力画面で、汎用ナレッジと担当者名を入れる。環境の診断も行う'],
   ['案件の開始', '/new-project（ハーネスのリポジトリ）', '入力画面で、案件ID・名前・作る場所と、この案件の EC・UI の場所を入れる。案件のリポジトリとひな形ができる'],
   ['案件の途中で', '/systems（案件のリポジトリ）', '既存システムの場所を確かめる・変える'],
   ['設計', '/design-review', '設計書の書き方のチェックと点検'],

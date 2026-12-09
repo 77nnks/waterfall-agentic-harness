@@ -7,7 +7,7 @@
     1. <Dir>/<案件ID> に新しいリポジトリを作る（main ブランチ）
     2. ハーネスを入れる（tools/install-harness.ps1）
     3. ハーネスのリポジトリの .harness/config.json（既存システムの場所の既定、汎用ナレッジ、エージェントの呼び出しなど）と
-       .harness/ng-words.txt をコピーし、Git のフックを有効にする（tools/install-hooks.ps1）
+       コピーし、Git のフックを有効にする（tools/install-hooks.ps1）
        -System で、この案件で使う既存システムのベースの場所を指定する（既定の場所を案件ごとに置き換える）
        -ReplaceSystems を付けると、-System で指定したシステムだけにする（入力画面 new-project-dialog.ps1 から使う）
     4. 導入を commit し、新しいリポジトリで下の手順を行う
@@ -88,7 +88,7 @@ if ($Dir) {
     Write-Output "リポジトリを作りました：$repoPath"
     & (Join-Path $PSScriptRoot 'install-harness.ps1') -Target $repoPath | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-Output 'エラー: ハーネスを入れられませんでした。'; exit 1 }
-    foreach ($f in @('config.json', 'ng-words.txt')) {
+    foreach ($f in @('config.json')) {
         $src = Join-Path $harnessRoot ".harness/$f"
         if (Test-Path -LiteralPath $src) {
             New-Item -ItemType Directory -Path (Join-Path $repoPath '.harness') -Force | Out-Null
@@ -115,7 +115,7 @@ if ($Dir) {
 if ($systemSpecs.Count -gt 0) { Set-ProjectSystems $Root }
 # git init しただけ、またはハーネスを commit していないリポジトリでは、先に記録する（タスクの worktree にハーネスが入るように）
 $hc = Save-HarnessCommit $Root
-if ($hc -eq 'エラー') { Write-Output 'エラー: ハーネスのファイルを commit できませんでした（NGワードなら、該当のファイルを直してください）。'; exit 1 }
+if ($hc -eq 'エラー') { Write-Output 'エラー: ハーネスのファイルを commit できませんでした。'; exit 1 }
 if ($hc) { Write-Output "注意: $hc" }
 $release = Get-ReleaseBranch $Id
 & git -C $Root show-ref --verify --quiet "refs/heads/$release"

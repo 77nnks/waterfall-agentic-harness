@@ -749,13 +749,12 @@ try {
     $ecDir = Join-Path $tmp 'setup-src/EC'
     New-Item -ItemType Directory -Path $ecDir -Force | Out-Null
     $vf = Join-Path $tmp 'setup-values.json'
-    Write-Utf8File $vf (@{ sharedKnowledge = (Join-Path $tmp 'setup-knowledge'); author = '<担当者名>'; ngWords = @('ClientA', ' ', 'ClientB') } | ConvertTo-Json -Depth 5)
+    Write-Utf8File $vf (@{ sharedKnowledge = (Join-Path $tmp 'setup-knowledge'); author = '<担当者名>' } | ConvertTo-Json -Depth 5)
     $sd = Join-Path (Split-Path -Parent $here) 'tools/setup-dialog.ps1'
     $r = Invoke-Script $sd @('-Root', $sr, '-ValuesFile', $vf) -WorkDir $sr
     $scfg = (Read-Utf8File (Join-Path $sr '.harness/config.json')) | ConvertFrom-Json
     $sl = Get-SystemList $sr
-    $ngT = Read-Utf8File (Join-Path $sr '.harness/ng-words.txt')
-    Assert ($r.Code -eq 0 -and $scfg.author -eq '<担当者名>' -and $scfg.sharedKnowledge -and $scfg.agent.maxParallel -eq 2 -and $ngT -match 'ClientA' -and $ngT -match 'ClientB' -and @($sl | Where-Object Name -eq 'OLD').Count -eq 1 -and $r.Out -notmatch '既存システム') '初期セットアップは汎用ナレッジ・担当者・NGワードだけを保存し、既存システムやほかの設定は触らない' ($r.Out + $r.Err)
+    Assert ($r.Code -eq 0 -and $scfg.author -eq '<担当者名>' -and $scfg.sharedKnowledge -and $scfg.agent.maxParallel -eq 2 -and -not (Test-Path (Join-Path $sr '.harness/ng-words.txt')) -and @($sl | Where-Object Name -eq 'OLD').Count -eq 1 -and $r.Out -notmatch '既存システム') '初期セットアップは汎用ナレッジと担当者だけを保存し、既存システムやほかの設定は触らない（NGワードのファイルも作らない）' ($r.Out + $r.Err)
     Assert ((& git -C $sr config --get core.hooksPath) -eq '.githooks') '初期セットアップで Git のフックも有効にする'
     if (-not $IsWindows) {
         $r = Invoke-Script $sd @('-Root', $sr) -WorkDir $sr
@@ -914,13 +913,8 @@ try {
     # タスクの worktree には .harness/ の設定がない（Git に入れない）。元のリポジトリのものを使う
     $prwt = Join-Path $tmp 'pr-wt'
     Invoke-Git $pr worktree add -q -b tmp-wt $prwt
-    Write-Utf8File (Join-Path $pr '.harness/ng-words.txt') "SecretClient`n"
     $x = Invoke-Script (Join-Path $prwt 'tools/hooks/pre-tool-use.ps1') -StdIn (New-Payload 'edit' @{ path = (Join-Path $sys 'EC/src/config/loader.cpp') } $prwt) -WorkDir $prwt
-    Write-Utf8File (Join-Path $prwt 'note.txt') "SecretClient`n"
-    Invoke-Git $prwt add note.txt
-    & git -C $prwt commit -q -m '[DOCS] memo' 2>&1 | Out-Null
-    $committed = ($LASTEXITCODE -eq 0)
-    Assert ($x.Out -match 'deny' -and -not $committed -and (Get-HarnessConfig $prwt).systems) 'タスクの worktree でも、元のリポジトリの設定で既存システムを守り、NGワードの commit を止める' $x.Out
+    Assert ($x.Out -match 'deny' -and (Get-HarnessConfig $prwt).systems) 'タスクの worktree でも、元のリポジトリの設定で既存システムを守る' $x.Out
     $pcfg = (Read-Utf8File (Join-Path $pr '.harness/config.json')) | ConvertFrom-Json
     $pcfg | Add-Member -NotePropertyName hookLog -NotePropertyValue $true -Force
     Write-Utf8File (Join-Path $pr '.harness/config.json') ($pcfg | ConvertTo-Json -Depth 5)
@@ -930,8 +924,7 @@ try {
     Write-Utf8File (Join-Path $pr '.harness/config.json') ($pcfg | ConvertTo-Json -Depth 5)
     Invoke-Git $pr worktree remove --force $prwt
     Invoke-Git $pr branch -q -D tmp-wt
-    Remove-Item (Join-Path $pr '.harness/ng-words.txt')
-    $r = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'edit' @{ path = '.harness/ng-words.txt' } $pr) -WorkDir $pr
+    $r = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'edit' @{ path = '.harness/setup-values.json' } $pr) -WorkDir $pr
     $r2 = Invoke-Script (Join-Path $pr 'tools/hooks/pre-tool-use.ps1') @('-Agent', 'operator') -StdIn (New-Payload 'edit' @{ path = 'docs/design/P-DIR.html' } $pr) -WorkDir $pr
     Assert ($r.Out -notmatch 'deny' -and $r2.Out -match 'deny') '操作役が直接編集できるのは .harness/ だけ（設計書はスクリプトで書く）' ($r.Out + $r2.Out)
     $okCmds = @("pwsh -NoProfile -ExecutionPolicy Bypass -File tools/approve-design.ps1 -Path docs/design/P-DIR.html -Items DD-001,DD-002",
@@ -1062,12 +1055,10 @@ try {
     Assert ($r.Code -eq 0 -and $r.Out -match 'L-001') 'ステージした新しい違反は注意を出す（止めない）' $r.Out
     Invoke-Git $work reset -q
     Invoke-Git $work checkout -- 02_変更後/EC/src/config/loader.cpp
-    New-Item -ItemType Directory -Path (Join-Path $work '.harness') -Force | Out-Null
-    Write-Utf8File (Join-Path $work '.harness/ng-words.txt') "# NGワード`nSecretClient`n"
-    Write-Utf8File (Join-Path $work 'src/note.txt') "for secretclient project`n"
+    Write-Utf8File (Join-Path $work 'src/note.txt') "for client project`n"
     Invoke-Git $work add src/note.txt
     $r = Invoke-Script $pc -WorkDir $work
-    Assert ($r.Code -eq 1 -and $r.Out -match 'NGワード' -and $r.Out -notmatch 'SecretClient') 'NGワードを止め、語そのものは表示しない' $r.Out
+    Assert ($r.Code -eq 0 -and $r.Out -notmatch 'NGワード') 'commit 前のフックは注意だけで、commit を止めない（NGワードの仕組みはない）' $r.Out
     Invoke-Git $work reset -q
 } finally {
     Invoke-Git $work worktree prune

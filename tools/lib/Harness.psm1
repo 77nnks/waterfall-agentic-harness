@@ -864,7 +864,7 @@ function Get-MainWorktreeRoot {
 
 function Get-HarnessSettingFile {
     # PCごとの設定ファイル（.harness/<名前>）の場所。Git に入れないので、タスクの worktree にはない。
-    #   そのときは元のリポジトリのものを使う（worktree でも、既存システムの保護と NGワードが効くように）
+    #   そのときは元のリポジトリのものを使う（worktree でも、既存システムの保護が効くように）
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Name)
     $f = Join-Path $Root ".harness/$Name"
     if (Test-Path -LiteralPath $f) { return $f }

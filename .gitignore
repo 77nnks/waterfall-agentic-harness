@@ -1,7 +1,7 @@
 # OS
 .DS_Store
 
-# ハーネスのPCごとの設定（タスクのworktree情報、NGワード）
+# ハーネスのPCごとの設定（タスクのworktree情報など）
 .harness/
 
 # ビルド成果物

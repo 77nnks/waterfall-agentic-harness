@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   - Git のフックの場所を .githooks に設定する（pre-commit、commit-msg）
-  - .harness/ フォルダ（PCごとの設定。Git管理外）を作り、NGワードの雛形を置く
+  - .harness/ フォルダ（PCごとの設定。Git管理外）を作る
   Copilot のフック（.github/hooks/harness.json）は、リポジトリにあれば自動で読み込まれる。
 
 .EXAMPLE
@@ -24,11 +24,6 @@ Write-Output 'Git のフックの場所を .githooks に設定しました。'
 
 $harnessDir = Join-Path $root '.harness'
 if (-not (Test-Path -LiteralPath $harnessDir)) { New-Item -ItemType Directory -Path $harnessDir | Out-Null }
-$ng = Join-Path $harnessDir 'ng-words.txt'
-if (-not (Test-Path -LiteralPath $ng)) {
-    Write-Utf8File $ng "# commit に含めてはいけない語（客先名、製品名など）を1行に1つ書く。このファイルは Git 管理外`n"
-    Write-Output '.harness/ng-words.txt を作りました。客先名などを書いてください。'
-}
 
 $ignore = Join-Path $root '.gitignore'
 $text = $(if (Test-Path -LiteralPath $ignore) { Read-Utf8File $ignore } else { '' })

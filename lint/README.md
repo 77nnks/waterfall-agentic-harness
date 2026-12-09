@@ -12,7 +12,7 @@
 | タイミング | 仕組み | 内容 | 対象範囲 |
 |---|---|---|---|
 | ① 編集の直後 | ハーネスのhook | 独自Lint | 変更したファイル |
-| ② commitの前 | Gitのpre-commit hook | 独自Lint、NGワード | 変更した差分 |
+| ② commitの前 | Gitのpre-commit hook | 独自Lint（注意だけ） | 変更した差分 |
 | ③ 実装・統合・完了確認 | run-checks、統合スクリプト、check-complete | 独自Lint、ソースの形式（注意だけ。run-checks と完了確認） | タスク・統合した範囲・案件全体 |
 | ④ レビュー | reviewer | 機械では判定できない観点 | diff |
 

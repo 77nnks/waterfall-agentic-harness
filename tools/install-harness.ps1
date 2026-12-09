@@ -113,7 +113,7 @@ foreach ($k in ($kept | Select-Object -First 15)) { Write-Output "  残した: $
 if ($kept.Count -gt 15) { Write-Output "  …ほか $($kept.Count - 15) 件" }
 Write-Output ''
 Write-Output '次の手順（対象のリポジトリを VS Code で開き、Copilot Chat で頼む）：'
-Write-Output '  1. /setup で、このPCの設定（既存システム、汎用ナレッジ、担当者名、NGワード）と診断をする'
+Write-Output '  1. /setup で、このPCの設定（汎用ナレッジ、担当者名）と診断をする'
 Write-Output '  2. .github/copilot-instructions.md を対象システムに合わせて書く'
 Write-Output '  3. 追加されたファイルを commit する（件名は [HARNESS] …）'
 exit 0
