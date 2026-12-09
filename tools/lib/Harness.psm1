@@ -334,22 +334,25 @@ function Get-DesignInfo {
 }
 
 function Get-StepPrompt {
-    # 工程ごとの決まった依頼（.github/prompts/<工程>.prompt.md）を読み、${input:名前} に値を入れて返す
-    #   チャット（VS Code のプロンプトファイル）とまとめ役が同じ文面を使うため
+    # 工程ごとの決まった依頼（.github/skills/<工程>/SKILL.md）を読み、<案件ID>・<タスクID> に値を入れて返す
+    #   チャット（Copilot Chat で /<工程> と呼ぶスキル）とまとめ役が同じ文面を使うため
+    #   担当のエージェントは frontmatter の metadata の agent
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Step, [hashtable]$Values = @{})
-    $file = Join-Path $Root ".github/prompts/$Step.prompt.md"
-    if (-not (Test-Path -LiteralPath $file)) { throw "依頼のファイル .github/prompts/$Step.prompt.md がありません" }
+    $file = Join-Path $Root ".github/skills/$Step/SKILL.md"
+    if (-not (Test-Path -LiteralPath $file)) { throw "依頼のファイル .github/skills/$Step/SKILL.md がありません" }
     $raw = Read-Utf8File $file
     $fm = Read-Frontmatter $raw
-    $missing = @()
-    $body = [regex]::Replace($fm.Body.Trim(), '\$\{input:([A-Za-z]+)(:[^}]*)?\}', {
-        param($m)
-        $k = $m.Groups[1].Value
-        if ($Values.ContainsKey($k)) { return [string]$Values[$k] }
-        return $m.Value
-    })
-    if ($body -match '\$\{input:([A-Za-z]+)') { throw "依頼 $Step に入れる値がありません：$($Matches[1])" }
-    return [pscustomobject]@{ Step = $Step; Agent = $fm.Meta['agent']; Text = $body; Version = ("{0}@{1}" -f $Step, (Get-TextHash $raw)) }
+    $agent = ''
+    $am = [regex]::Match(($raw -split '(?m)^---\s*$')[1], '(?m)^\s+agent:\s*(\S+)')
+    if ($am.Success) { $agent = $am.Groups[1].Value.Trim('"').Trim("'") }
+    $body = $fm.Body.Trim()
+    $map = @{ project = '案件ID'; task = 'タスクID' }
+    foreach ($k in $map.Keys) {
+        $ph = '<' + $map[$k] + '>'
+        if ($Values.ContainsKey($k) -and [string]$Values[$k]) { $body = $body.Replace($ph, [string]$Values[$k]) }
+        elseif ($k -eq 'task' -and $body.Contains($ph)) { throw "依頼 $Step に入れる値がありません：task" }
+    }
+    return [pscustomobject]@{ Step = $Step; Agent = $agent; Text = $body; Version = ("{0}@{1}" -f $Step, (Get-TextHash $raw)) }
 }
 
 function Get-AgentModel {
@@ -430,7 +433,7 @@ function Get-MainBranch {
 function Get-HarnessPaths {
     # ハーネスが入れるファイルとフォルダ（tools/install-harness.ps1 と同じ）
     return @('AGENTS.md', '.gitattributes', '.gitignore',
-        '.github/agents', '.github/skills', '.github/hooks', '.github/instructions', '.github/prompts', '.github/copilot-instructions.md',
+        '.github/agents', '.github/skills', '.github/hooks', '.github/instructions', '.github/copilot-instructions.md',
         '.githooks', 'tools', 'templates', 'lint', 'knowledge/README.md', 'knowledge/categories.md', 'docs/harness')
 }
 

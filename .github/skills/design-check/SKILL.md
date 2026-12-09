@@ -1,6 +1,7 @@
 ---
 name: design-check
 description: 人が書いた設計書（docs/design/ のHTML）を点検し、影響範囲の漏れ、過去指摘との突き合わせ、設計内の矛盾を報告する。設計書の点検やレビューを依頼されたときに使う。
+user-invocable: false
 context: fork
 ---
 

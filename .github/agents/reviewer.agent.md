@@ -22,7 +22,7 @@ hooks:
 
 ## 進め方
 
-依頼は、決まった依頼 `.github/prompts/review.prompt.md`（チャットでは `/review`）で来ます。その手順と `review-diff` Skill の手順に従ってください。
+依頼は、決まった依頼 `.github/skills/review/SKILL.md`（チャットでは `/review`）で来ます。その手順と `review-diff` Skill の手順に従ってください。
 
 ## 判定
 

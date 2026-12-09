@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  チャットで工程の依頼（.github/prompts/）を終えたときに、実行の記録を残し、その工程の成果を commit する。
+  チャットで工程の依頼（.github/skills/<工程>/SKILL.md）を終えたときに、実行の記録を残し、その工程の成果を commit する。
 
 .DESCRIPTION
   工程ごとの決まった依頼の最後に、エージェントが実行する（人が実行してもよい）。
@@ -17,7 +17,7 @@
 param(
     [string]$Project,
     [string]$Task,
-    [Parameter(Mandatory)][ValidateSet('design-review', 'impact', 'plan', 'it', 'design-change', 'start-wave', 'implement', 'review', 'knowledge', 'team-map', 'next')][string]$Step,
+    [Parameter(Mandatory)][ValidateSet('design-review', 'impact', 'plan', 'it', 'design-change', 'wave', 'implement', 'review', 'knowledge', 'team-map')][string]$Step,
     [string]$Root
 )
 $ErrorActionPreference = 'Stop'

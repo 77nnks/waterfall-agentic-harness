@@ -1,7 +1,12 @@
 ---
-description: 人が判定したナレッジ提案と、チームの地図の下書きを、汎用ナレッジに反映する
-agent: operator
+name: apply-knowledge
+description: 【人の操作・案件の後】判定したナレッジ提案とチームの地図を反映する
+disable-model-invocation: true
+metadata:
+  agent: operator
 ---
+この依頼は **operator** エージェントが行います。今のエージェントが operator でなければ、operator をサブエージェントとして呼び出し、この依頼の手順をそのまま任せてください（自分では進めない）。
+
 操作: apply-knowledge
 
 人が判定したものを、汎用ナレッジに反映してください（案件のリポジトリで行う）。

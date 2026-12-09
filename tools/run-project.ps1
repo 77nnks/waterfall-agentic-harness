@@ -12,7 +12,7 @@
     2. コピー     : tools/copy-sources.ps1 で 01_変更前 / 02_変更後 にコピーする
     3. 計画       : tools/check-tasks.ps1 が通らなければ planner にタスク分解させる（2回まで）
     4. 結合テスト : 結合テスト項目が作成済みでなければ planner に作らせる（2回まで。通らなくても実装は進める）
-  エージェントへの依頼は、チャットと同じ .github/prompts/<工程>.prompt.md の文面を使う（チャットでも自動でも同じ指示になる）。
+  エージェントへの依頼は、チャットと同じ .github/skills/<工程>/SKILL.md の文面を使う（チャットでも自動でも同じ指示になる）。
   実行中は .harness/run-project.lock を置き、同じ案件でまとめ役を二重に動かしたり、チャットの save-step.ps1 で commit したりするのを止める。
   仕様が出そろう前でも、承認済みの設計項目から進められる（設計項目ごとの承認：tools/approve-design.ps1）。
     5. 実装と統合 : 次をタスクがなくなるまで繰り返す
@@ -350,7 +350,7 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId のタスク分解"
     & (Join-Path $PSScriptRoot 'copy-sources.ps1') -Path (Join-Path $Root $filesRel) -Root $Root | ForEach-Object { Write-Output "  $_" }
 }
-if (-not $planOk) { Write-Output "  注意: タスク定義のチェックに、直りきらない注意があります（$MaxPlanAttempts 回）。$tasksRel を確かめてください（このまま進めます。/next でも確かめられる）。" }
+if (-not $planOk) { Write-Output "  注意: タスク定義のチェックに、直りきらない注意があります（$MaxPlanAttempts 回）。$tasksRel を確かめてください（このまま進めます。/start でも確かめられる）。" }
 # 計画したときの設計の内容をタスクに記録する（あとで設計項目が変わったら「要確認」にするため）
 & (Join-Path $PSScriptRoot 'sync-design.ps1') -Path $Path -Root $Root -Mark | ForEach-Object { Write-Output "  $_" }
 

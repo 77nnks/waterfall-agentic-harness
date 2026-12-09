@@ -67,6 +67,7 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
 <section class="band" id="setup"><div class="wrap">
   <h2>新しい環境への導入</h2>
   <p>新しいPCでは、ハーネスのリポジトリを手元に置き、Copilot Chat の <code>/setup</code> で PCごとの設定を1回だけ行います。人は PowerShell のコマンドを打ちません。依頼を受けた操作役（operator）が、裏で決まったスクリプトを実行します。</p>
+  <p class="note"><b>覚えるのは /start だけです。</b>Copilot Chat（Session Target は既定の Copilot のまま）で <code>/start</code> を使うと、今の状態を見て次に使う依頼を1つ案内します。<code>/</code> の候補の説明の頭に【まずこれ】【人の操作】【1工程ずつ】が付いています。スキルを人が選ぶ必要はありません。依頼を使うと担当のエージェントに任され、そのエージェントが必要なスキルを自分で使います。</p>
   <figure><img src="images/setup.svg" alt="新しい環境への導入の手順図：前提のツール、ハーネスの取得、VS Code で開いて /setup、/setup が聞くこと、モデルID、診断の結果、案件ごとの /new-project"><figcaption>マゼンタの枠が人の作業、白い枠が以前の環境から持ち込むときの作業です。</figcaption></figure>
 
   <h3>1. 前提のツール</h3>
@@ -134,7 +135,7 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
 <section class="band" id="stop"><div class="wrap">
   <h2>注意・保留が出たとき</h2>
   <p>注意は返ってくるだけで、作業は止まりません。気になるものだけ直します。止まるのは、フックが元のソースや範囲外の編集を止めたときと、レビューで直らないタスクが保留になったときだけです。</p>
-  <figure><img src="images/intervene.svg" alt="注意・保留が出たときの対応：注意、保留、完了確認の×、mergeの競合、設計項目の変更、フックに止められた、のそれぞれについて、人がすることと続け方"><figcaption>迷ったら <code>/next</code> が、次に使う依頼を返します。</figcaption></figure>
+  <figure><img src="images/intervene.svg" alt="注意・保留が出たときの対応：注意、保留、完了確認の×、mergeの競合、設計項目の変更、フックに止められた、のそれぞれについて、人がすることと続け方"><figcaption>迷ったら <code>/start</code> が、次に使う依頼を返します。</figcaption></figure>
   <p>保留のタスクを直したら、<code>/run</code> で「T-003 を続きから」と伝えると、レビューから再開します。</p>
 </div></section>
 
@@ -166,7 +167,7 @@ tr.g td:first-child{border-left:4px solid var(--hum)}
     <tbody id="asksRows"></tbody>
   </table>
   </div>
-  <p>自由な文で頼むと、人や日によって手順が抜けます。決まった依頼を使ってください。依頼の文面は <code>.github/prompts/</code> にあり、直すとまとめ役にも同じ変更が入ります。</p>
+  <p>自由な文で頼むと、人や日によって手順が抜けます。決まった依頼を使ってください。依頼の文面は <code>.github/skills/&lt;工程&gt;/SKILL.md</code> にあり、直すとまとめ役にも同じ変更が入ります。</p>
   <p>詳しい手順は <code>docs/operation-manual.md</code>（導入先では <code>docs/harness/operation-manual.md</code>）にあります。</p>
 </div></section>
 
@@ -180,7 +181,7 @@ const rows = [
   ['設計の承認', '/approve', '承認する項目を選び、「はい」で承認する', true],
   ['設計の承認の後', '/run', 'まとめ役：承認済みの項目の影響調査から統合まで'],
   ['保留が出たら', '/run（「T-003 を続きから」）', '直したタスクをレビューから再開する'],
-  ['いつでも', '/next', '案件の状況と、次に使う依頼'],
+  ['いつでも（まずこれ）', '/start（どこでも）', '今の状態を見て、次に使う依頼を1つ案内する'],
   ['完了確認', '/complete', '結果を見て、「はい」で main に merge する', true],
   ['案件の後', '/knowledge → /apply-knowledge', 'ナレッジの提案を作り、判定を書いて反映する'],
   ['案件がいくつか終わったら', '/team-map → /apply-knowledge', 'チームの地図を下書きし、確かめて反映する'],
@@ -191,12 +192,12 @@ const asks = [
   ['/impact', '案件のリポジトリ', '承認済みの設計項目の影響調査と、01_変更前・02_変更後 へのコピー'],
   ['/plan', '案件のリポジトリ', 'タスク分解'],
   ['/it', '案件のリポジトリ', '結合テスト項目'],
-  ['/start-wave', '案件のリポジトリ', '実行できるタスクの worktree を作る'],
+  ['/wave', '案件のリポジトリ', '実行できるタスクの worktree を作る'],
   ['/implement', '各タスクの worktree', '1タスクの実装（差し戻しの修正も同じ）'],
   ['/review', '案件のリポジトリ', 'レビューと判定'],
-  ['/integrate', '案件のリポジトリ', '合格したタスクを統合する。残りがあれば /start-wave に戻る'],
+  ['/integrate', '案件のリポジトリ', '合格したタスクを統合する。残りがあれば /wave に戻る'],
   ['/design-change', '案件のリポジトリ', '設計の変更で「要確認」になったタスクの見直し'],
-  ['/next', '案件のリポジトリ', '状況と、次に使う依頼'],
+  ['/start', 'どこでも', '状況と、次に使う依頼'],
   ['/knowledge', '案件のリポジトリ', 'ナレッジの取り込みの提案（案件の後）'],
   ['/team-map', '案件のリポジトリ', 'チームの地図の下書き'],
 ];

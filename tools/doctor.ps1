@@ -31,7 +31,7 @@ if ($LASTEXITCODE -ne 0) { Add-Result 'リポジトリ' 'NG' "$Root は Git リ�
 elseif (-not (Test-HasCommit $Root)) { Add-Result 'Git の履歴' '注意' 'commit がまだありません（git init しただけ）' '案件を作るとき（/new-project）に、最初の commit を自動で作ります' }
 else {
     $untracked = @(& git -C $Root ls-files --others --exclude-standard -- tools .github .githooks 2>$null)
-    if ($untracked.Count -gt 0) { Add-Result 'Git の履歴' '注意' "commit されていないハーネスのファイルが $($untracked.Count) 件あります" 'タスクの worktree に入りません。/start-wave か /run のときに自動で commit します' }
+    if ($untracked.Count -gt 0) { Add-Result 'Git の履歴' '注意' "commit されていないハーネスのファイルが $($untracked.Count) 件あります" 'タスクの worktree に入りません。/wave か /run のときに自動で commit します' }
     else { Add-Result 'Git の履歴' 'OK' ("merge 先：" + (Get-MainBranch $Root)) }
 }
 

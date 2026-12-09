@@ -1,6 +1,7 @@
 ---
 name: review-diff
 description: 実装済みタスクのdiffを、受け入れ条件・過去指摘のチェック観点・既存コードとの整合でレビューする。コードレビューを依頼されたときに使う。
+user-invocable: false
 context: fork
 ---
 

@@ -35,7 +35,7 @@ if ($dest.TrimEnd('\', '/') -eq $source.TrimEnd('\', '/')) { Write-Output 'エ�
 # ハーネスのファイル（-Update で置き換える）
 $harnessItems = @(
     'AGENTS.md', '.gitattributes',
-    '.github/agents', '.github/skills', '.github/hooks', '.github/instructions', '.github/prompts',
+    '.github/agents', '.github/skills', '.github/hooks', '.github/instructions',
     '.githooks', 'tools', 'templates',
     'lint/rules', 'lint/tests', 'lint/README.md',
     'knowledge/README.md', 'knowledge/categories.md'
@@ -78,6 +78,20 @@ function Copy-Tree {
 }
 
 foreach ($i in $harnessItems) { Copy-Tree $i ([bool]$Update) }
+# 以前の版の依頼（プロンプトファイル）は、スキル（.github/skills/<工程>/SKILL.md）に移したので片付ける。
+#   Copilot ハーネス（VS Code の既定）はプロンプトファイルを読まない
+$oldPrompts = Join-Path $dest '.github/prompts'
+if (Test-Path -LiteralPath $oldPrompts) {
+    foreach ($s in @(Get-ChildItem -LiteralPath (Join-Path $source '.github/skills') -Directory)) {
+        $old = Join-Path $oldPrompts "$($s.Name).prompt.md"
+        if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force; Write-Output "以前の版の依頼を片付けました：.github/prompts/$($s.Name).prompt.md" }
+    }
+    foreach ($n in @('next', 'start-wave')) {
+        $old = Join-Path $oldPrompts "$n.prompt.md"
+        if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force; Write-Output "以前の版の依頼を片付けました：.github/prompts/$n.prompt.md" }
+    }
+    if (@(Get-ChildItem -LiteralPath $oldPrompts -Force).Count -eq 0) { Remove-Item -LiteralPath $oldPrompts -Force }
+}
 foreach ($i in $projectItems) { Copy-Tree $i $false }
 foreach ($k in $docItems.Keys) { Copy-Tree $k ([bool]$Update) $docItems[$k] }
 $excl = Join-Path $dest 'lint/exclude.txt'

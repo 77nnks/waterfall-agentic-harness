@@ -22,7 +22,7 @@ hooks:
 
 ## 担当する作業
 
-依頼は、工程ごとの決まった依頼（`.github/prompts/<工程>.prompt.md`。チャットでは `/impact` などで呼ぶ。まとめ役も同じ文面を使う）で来ます。依頼に書かれた手順を、順番どおり、省かずに行ってください。決まった依頼でない頼まれ方をしたときも、対応する依頼の手順に従います。
+依頼は、工程ごとの決まった依頼（`.github/skills/<工程>/SKILL.md`。チャットでは `/impact` などで呼ぶ。まとめ役も同じ文面を使う）で来ます。依頼に書かれた手順を、順番どおり、省かずに行ってください。決まった依頼でない頼まれ方をしたときも、対応する依頼の手順に従います。
 
 | 依頼 | 使うSkill | 出力先 |
 |---|---|---|
@@ -32,7 +32,7 @@ hooks:
 | タスク分解（plan） | `task-breakdown` | `tasks/<案件ID>.md` |
 | 結合テスト項目の作成（it） | （設計書から作成。形式は `templates/integration-test.md`） | `tasks/<案件ID>-it.md` |
 | 設計の変更の見直し（design-change） | `task-breakdown` | `tasks/<案件ID>.md`、`tasks/<案件ID>-files.md` |
-| 実装の開始（start-wave） | （`tools/schedule-tasks.ps1 -CreateWorktrees`） | タスクの worktree |
+| 実装の開始（wave） | （`tools/schedule-tasks.ps1 -CreateWorktrees`） | タスクの worktree |
 | ナレッジ候補の作成 | `propose-knowledge` | `knowledge/inbox/` |
 
 ## commit と外部への通信
@@ -74,7 +74,7 @@ hooks:
 | `tools/check-tasks.ps1 -Path tasks/<案件ID>.md` | タスク定義のチェック（タスクの設計項目が承認済みかも確認する） |
 | `tools/check-it.ps1 -Path tasks/<案件ID>-it.md` | 結合テスト項目のチェック（全詳細設計に項目があるか） |
 | `tools/status.ps1 -Project <案件ID>` | 案件の状況と次にすることの表示 |
-| `tools/schedule-tasks.ps1 -Path tasks/<案件ID>.md [-CreateWorktrees]` | 実行順（ウェーブ）の確認。`-CreateWorktrees` で実装を始める（start-wave の依頼のとき） |
+| `tools/schedule-tasks.ps1 -Path tasks/<案件ID>.md [-CreateWorktrees]` | 実行順（ウェーブ）の確認。`-CreateWorktrees` で実装を始める（wave の依頼のとき） |
 | `tools/copy-sources.ps1 -Path tasks/<案件ID>-files.md` | 対象ファイルを 01_変更前・02_変更後 にコピーして commit する |
 | `tools/sync-design.ps1 -Path tasks/<案件ID>.md -Mark` / `-Confirm <タスクID>` | 設計の変更をタスクに反映する（要確認にする / 見直しを終える） |
 | `tools/save-step.ps1 -Project <案件ID> -Step <工程>` | 依頼の最後に、実行の記録を残して成果を commit する |

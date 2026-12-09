@@ -1,6 +1,7 @@
 ---
 name: harness-guide
 description: 案件の今の状況と次にすることを案内する。「次は何をすればいい？」「今どこまで進んでいる？」「ハーネスの使い方は？」「環境は大丈夫？」と聞かれたときに使う。
+user-invocable: false
 ---
 
 # ハーネスの案内
@@ -37,7 +38,7 @@ description: 案件の今の状況と次にすることを案内する。「次�
 | 設計 | 設計書HTMLを書き、`/design-review` | planner（design-check） |
 | **設計の承認** | `/approve`（項目を選んで「はい」） | `approve-design.ps1` |
 | まとめ役 | `/run`（保留を直したら「T-xxx を続きから」。項目を追加で承認したら、もう一度） | `run-project.ps1`：承認済みの項目の影響調査・コピー・タスク分解・結合テスト項目・実装・レビュー・統合 |
-| チャットで1工程ずつ | `/impact` → `/plan` → `/it` → `/start-wave` → 各 worktree で `/implement` → `/review` → `/integrate`。設計が変わったら `/design-change`、迷ったら `/next` | 依頼の最後の `save-step.ps1` が記録と commit をする |
+| チャットで1工程ずつ | `/impact` → `/plan` → `/it` → `/wave` → 各 worktree で `/implement` → `/review` → `/integrate`。設計が変わったら `/design-change`、迷ったら `/start` | 依頼の最後の `save-step.ps1` が記録と commit をする |
 | **完了確認** | `/complete`（結果を見て「はい」で merge。静的解析は既存の仕組みで別に行う） | `check-complete.ps1 -Report -Merge` |
 | ナレッジ（後でまとめて） | `/knowledge` → 判定を記入 → `/apply-knowledge` | planner（propose-knowledge）、`apply-knowledge.ps1` |
 | チームの地図 | `/team-map` → 確かめて `/apply-knowledge` | `apply-team-profile.ps1` |

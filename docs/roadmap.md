@@ -139,7 +139,7 @@
 | 依頼の版・モデル・ハーネスの版を、チャットとまとめ役の両方で記録する。依頼の最後に、工程の成果を決まった件名で commit する | `tools/save-step.ps1`、`tasks/metrics/<案件ID>-agents.csv` |
 | 設計項目ごとの承認。仕様が出そろう前でも、承認済みの項目から影響調査・タスク分解・実装に進める。完了確認は全項目の承認が必要 | `tools/approve-design.ps1`、`check-tasks.ps1`、`copy-sources.ps1`、`check-complete.ps1` |
 | 承認後に設計項目が変わったら、その項目のタスクを「要確認」にし、承認し直したら planner が見直す | `tools/sync-design.ps1`、`.github/prompts/design-change.prompt.md` |
-| コピーと worktree の作成を、planner に任せられるようにする（統合・merge・承認・ナレッジの反映は人のまま） | planner の agent ファイル、`start-wave` の依頼 |
+| コピーと worktree の作成を、planner に任せられるようにする（統合・merge・承認・ナレッジの反映は人のまま） | planner の agent ファイル、`wave` の依頼 |
 
 ## 第2.15段階（済）：総点検（ループと行き止まりの防止）
 
@@ -170,6 +170,7 @@
 | セットアップは設定ファイル1つ。既存システムは EC・UI のように場所も言語も別々に書ける。足りないものは注意だけ | `.harness/config.json`、`templates/harness-config.json`、`add-system.ps1 -Lang` |
 | まとめ役は残すが、注意では止まらず最後まで進める。未承認の設計項目のタスクは始めない（設計の承認は人のゲート） | `run-project.ps1`、`schedule-tasks.ps1` |
 | 完了確認は表示が中心。×（未完了）と △（参考の注意）を見て、人の判断で merge する | `check-complete.ps1` |
+| 依頼をプロンプトファイルからスキルに移す（12月9日）：VS Code の既定の Copilot ハーネスはプロンプトファイルを読まない（Local ハーネスは 2027年2月に削除）。依頼はすべて `.github/skills/<依頼>/SKILL.md`（`/` で呼ぶ。`disable-model-invocation: true`）にし、担当のエージェントは `metadata.agent` と、手順の先頭の「サブエージェントに任せる」で決める。エージェントが中で使うスキルは `user-invocable: false` で `/` の候補から外す。入口を `/start` にまとめ（`/next` は廃止）、`/start-wave` を `/wave` に改名。`-Update` で以前のプロンプトファイルを片付ける | `.github/skills/`、`Get-StepPrompt`、`install-harness.ps1` |
 | 総点検の続き（12月9日）：タスクの worktree からのフックの記録（hookLog）を元のリポジトリに残す（worktree と一緒に消えていた）。ハーネスのリポジトリの診断では、信頼したフォルダを示すだけにする。commit-msg の案内をチャットの依頼に直す | `pre-tool-use.ps1`、`doctor.ps1`、`commit-msg.ps1` |
 | 総点検（12月9日）：タスクの worktree では、Git に入れない設定（`.harness/config.json`、`.harness/ng-words.txt`）を元のリポジトリから読む（worktree で既存システムの保護と NGワードが効かなかった）。診断で、Copilot CLI が worktree を含む親のフォルダを信頼しているかを確かめる | `Get-HarnessSettingFile`、`Get-HarnessConfig`、`pre-commit.ps1`、`doctor.ps1` |
 | ローカルだけのリポジトリでの worktree（12月9日）：commit がない・ハーネスが commit されていないリポジトリでは、最初の commit とハーネスの commit を自動で作る。worktree を作る前に作業中の変更を commit し、手で消した worktree の記録を片付ける。merge 先は main がなければ master。worktree を消せないときは、開いたままのウィンドウを閉じるよう案内する | `Save-HarnessCommit`、`Get-MainBranch`、`new-project.ps1`、`schedule-tasks.ps1`、`integrate-tasks.ps1`、`check-complete.ps1`、`doctor.ps1` |

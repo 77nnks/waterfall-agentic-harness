@@ -147,6 +147,6 @@ Write-Output ''
 Write-Output "統合ブランチ $release を作りました。次の手順（案件のリポジトリを VS Code で開き、Copilot Chat で頼む）："
 Write-Output "  1. $designRel に設計を書き、/design-review で点検を頼む"
 Write-Output "  2. できた設計項目から /approve で承認する（設計の承認）"
-Write-Output "  3. /run で、承認済みの項目の影響調査から統合までを自動で進める（1工程ずつなら /impact → /plan → /it → /start-wave → /implement → /review → /integrate）"
+Write-Output "  3. /run で、承認済みの項目の影響調査から統合までを自動で進める（1工程ずつなら /impact → /plan → /it → /wave → /implement → /review → /integrate）"
 Write-Output "  4. /complete で完了確認をし、main に merge する"
 exit 0

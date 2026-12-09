@@ -1,6 +1,7 @@
 ---
 name: propose-knowledge
 description: 案件MDやレビュー結果から指摘を1件ずつ候補にし、推奨（承認・統合・却下）と理由を付けて knowledge/inbox/ に提案ファイルを作る。ナレッジへの取り込みや、案件の振り返りを依頼されたときに使う。
+user-invocable: false
 context: fork
 ---
 

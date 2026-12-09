@@ -21,7 +21,7 @@ hooks:
 
 ## 守ること
 
-- 実行するのは、依頼（`.github/prompts/*.prompt.md`）に書かれたスクリプトだけです。スクリプトは `pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<名前>.ps1 ...` の形で、リポジトリのルートで1つずつ実行します（`;` や `&&` でつながない。フックで止まる）
+- 実行するのは、依頼（`.github/skills/<依頼>/SKILL.md`）に書かれたスクリプトだけです。スクリプトは `pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<名前>.ps1 ...` の形で、リポジトリのルートで1つずつ実行します（`;` や `&&` でつながない。フックで止まる）
 - 引数の場所や名前は、必ず引用符（`'…'`）で囲みます（空白や `|` を含むことがあるため）
 - 依頼に書かれていない操作（ほかのスクリプト、git の commit や merge、ファイルの削除）はしません。必要そうなら、どの依頼を使えばよいかを答えます
 - 場所や名前は、人が答えたものをそのまま使います。推測で埋めません。足りないものは、まとめて1回で聞きます
@@ -33,6 +33,7 @@ hooks:
 
 | 依頼 | どこで | スクリプト |
 |---|---|---|
+| `/start` 今の状態と次の依頼 | どこでも | `doctor.ps1`、`status.ps1`（見るだけ） |
 | `/setup` 初期セットアップ | ハーネスのリポジトリ（案件のリポジトリなら、その案件の設定だけ） | `doctor.ps1`、`install-hooks.ps1`、`add-system.ps1`、`init-shared-knowledge.ps1`、`set-author.ps1`、`.harness/ng-words.txt` の編集 |
 | `/systems` 既存システムの場所 | どちらでも | `add-system.ps1`（ハーネスのリポジトリなら既定の場所、案件のリポジトリならその案件の場所） |
 | `/new-project` 案件を作る | ハーネスのリポジトリ | `new-project.ps1 -Dir -System` |

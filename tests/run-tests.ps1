@@ -181,7 +181,7 @@ try {
     $r = Invoke-Script (Join-Path (Split-Path -Parent $here) 'tools/install-harness.ps1') @('-Target', $bare) -WorkDir (Split-Path -Parent $here)
     $r = Invoke-Script (Join-Path $bare 'tools/new-project.ps1') @('-Id', 'P-FRESH', '-Name', 'x') -WorkDir $bare
     $mainOk = $false; & git -C $bare show-ref --verify --quiet refs/heads/main; if ($LASTEXITCODE -eq 0) { $mainOk = $true }
-    $tracked = @(& git -C $bare ls-files -- tools/lib/Harness.psm1 .github/prompts/run.prompt.md)
+    $tracked = @(& git -C $bare ls-files -- tools/lib/Harness.psm1 .github/skills/run/SKILL.md)
     Assert ($r.Code -eq 0 -and $mainOk -and $tracked.Count -eq 2 -and $r.Out -match '最初の commit') 'commit のないリポジトリでも、main にハーネスを commit してから統合ブランチを作る' ($r.Out + $r.Err)
     Assert ((Get-MainBranch $bare) -eq 'main') 'merge 先は main'
 
@@ -548,7 +548,7 @@ try {
     $installer = Join-Path $repo 'tools/install-harness.ps1'
     $r = Invoke-Script $installer @('-Target', $target) -WorkDir $repo
     Assert ($r.Code -eq 0) 'ハーネスを対象のリポジトリに入れられる' ($r.Out + $r.Err)
-    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/prompts/impact.prompt.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'lint/change-marker.json', 'templates/design-doc.html', 'templates/harness-config.json', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'docs/harness/user-guide.html', 'docs/harness/images/project-flow.svg', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
+    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/skills/impact/SKILL.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'lint/change-marker.json', 'templates/design-doc.html', 'templates/harness-config.json', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'docs/harness/user-guide.html', 'docs/harness/images/project-flow.svg', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
     $missing = @($must | Where-Object { -not (Test-Path (Join-Path $target $_)) })
     Assert ($missing.Count -eq 0) '必要なファイルがコピーされる' ($missing -join ', ')
     Assert (-not (Test-Path (Join-Path $target 'samples')) -and -not (Test-Path (Join-Path $target 'tests'))) 'サンプルとテストはコピーしない'
@@ -557,8 +557,11 @@ try {
     Write-Utf8File (Join-Path $target 'lint/change-marker.json') '{ "enabled": false, "note": "案件で書き換えた" }'
     $r = Invoke-Script $installer @('-Target', $target) -WorkDir $repo
     Assert ((Read-Utf8File (Join-Path $target 'AGENTS.md')) -match '書き換えた' -and $r.Out -match '残した') 'もう一度入れても、既にあるファイルは上書きしない' $r.Out
+    Write-Utf8File (Join-Path $target '.github/prompts/run.prompt.md') "old`n"
+    Write-Utf8File (Join-Path $target '.github/prompts/next.prompt.md') "old`n"
     $r = Invoke-Script $installer @('-Target', $target, '-Update') -WorkDir $repo
     Assert ((Read-Utf8File (Join-Path $target 'AGENTS.md')) -notmatch '書き換えた') '-Update でハーネスのファイルを新しい版にする' $r.Out
+    Assert (-not (Test-Path (Join-Path $target '.github/prompts')) -and (Test-Path (Join-Path $target '.github/skills/run/SKILL.md'))) '-Update で以前の版の依頼（プロンプトファイル）を片付け、スキルにする' $r.Out
     Assert ((Read-Utf8File (Join-Path $target 'lint/change-marker.json')) -match '案件で書き換えた') '-Update でも案件で書き換えるファイルは残す'
     Assert (-not (Test-Path (Join-Path $target 'lint/static-analysis.json')) -and -not (Test-Path (Join-Path $target 'tools/lint/run-static-analysis.ps1'))) '静的解析の仕組みは入らない'
     Assert (-not (Test-Path (Join-Path $target 'tools/build.ps1'))) 'ビルドの仕組みは入らない'
@@ -827,19 +830,26 @@ try {
     Assert ($r.Code -eq 0 -and $tk.Status -eq '未着手' -and -not $tk.PrevStatus -and $tk.DesignStamp -eq "DD-001@$((Get-DesignApprovals $pdp)['DD-001'].Hash)") '承認し直したら見直しを終え、元の状態と新しい設計の内容に戻す' ($r.Out + $r.Err)
     # 工程ごとの決まった依頼
     $sp = Get-StepPrompt -Root $pr -Step 'plan' -Values @{ project = 'P-DIR' }
-    Assert ($sp.Agent -eq 'planner' -and $sp.Text -match '工程: plan' -and $sp.Text -match 'tasks/P-DIR\.md' -and $sp.Text -notmatch '\$\{input' -and $sp.Version -match '^plan@[0-9a-f]{12}$') '決まった依頼に案件IDを入れ、版を付けて読める'
+    Assert ($sp.Agent -eq 'planner' -and $sp.Text -match '工程: plan' -and $sp.Text -match 'tasks/P-DIR\.md' -and $sp.Text -notmatch '<案件ID>' -and $sp.Version -match '^plan@[0-9a-f]{12}$') '決まった依頼（スキル）に案件IDを入れ、版を付けて読める'
     $threw = $false; try { $null = Get-StepPrompt -Root $pr -Step 'implement' -Values @{ project = 'P-DIR' } } catch { $threw = $true }
     Assert $threw '依頼に入れる値が足りなければ止める'
-    $bad = @(Get-ChildItem (Join-Path $pr '.github/prompts') -Filter *.prompt.md | Where-Object { $a = (Read-Frontmatter (Read-Utf8File $_.FullName)).Meta['agent']; -not $a -or -not (Test-Path (Join-Path $pr ".github/agents/$a.agent.md")) })
-    Assert ($bad.Count -eq 0 -and @(Get-ChildItem (Join-Path $pr '.github/prompts') -Filter *.prompt.md).Count -ge 10) 'すべての依頼に、あるエージェントが指定されている' (($bad | ForEach-Object Name) -join ', ')
+    # Copilot ハーネス（VS Code の既定）はプロンプトファイルを読まないので、依頼はすべてスキル
+    $steps = @(Get-ChildItem (Join-Path $pr '.github/skills') -Directory | Where-Object { (Read-Utf8File (Join-Path $_.FullName 'SKILL.md')) -match '(?m)^disable-model-invocation:\s*true' })
+    $bad = @($steps | Where-Object { $a = (Get-StepPrompt -Root $pr -Step $_.Name -Values @{ project = 'P-DIR'; task = 'T-001' }).Agent; -not $a -or -not (Test-Path (Join-Path $pr ".github/agents/$a.agent.md")) })
+    Assert ($bad.Count -eq 0 -and $steps.Count -ge 20 -and -not (Test-Path (Join-Path $pr '.github/prompts'))) 'すべての依頼がスキルで、あるエージェントが指定されている（プロンプトファイルはない）' (($bad | ForEach-Object Name) -join ', ')
+    $nameBad = @(Get-ChildItem (Join-Path $pr '.github/skills') -Directory | Where-Object { (Read-Frontmatter (Read-Utf8File (Join-Path $_.FullName 'SKILL.md'))).Meta['name'] -ne $_.Name })
+    $hidden = @(Get-ChildItem (Join-Path $pr '.github/skills') -Directory | Where-Object { $t = Read-Utf8File (Join-Path $_.FullName 'SKILL.md'); $t -notmatch '(?m)^disable-model-invocation:\s*true' -and $t -notmatch '(?m)^user-invocable:\s*false' })
+    Assert ($nameBad.Count -eq 0 -and $hidden.Count -eq 0) 'スキルの name はフォルダ名と同じ。エージェントが中で使うスキルは / の候補に出さない' ((@($nameBad) + @($hidden) | ForEach-Object Name) -join ', ')
+    $st = Read-Utf8File (Join-Path $pr '.github/skills/start/SKILL.md')
+    Assert ($st -match '【まずこれ】' -and $st -match 'サブエージェント') '/start が入口で、担当のエージェントに任せる'
     # 人の操作はチャットの依頼から（PowerShell のコマンドを打たない）
-    $ops = @('setup', 'systems', 'new-project', 'approve', 'run', 'integrate', 'complete', 'apply-knowledge', 'update-harness')
+    $ops = @('start', 'setup', 'systems', 'new-project', 'approve', 'run', 'integrate', 'complete', 'apply-knowledge', 'update-harness')
     $missing = @(); $badRef = @()
     foreach ($o in $ops) {
-        $f = Join-Path $pr ".github/prompts/$o.prompt.md"
+        $f = Join-Path $pr ".github/skills/$o/SKILL.md"
         if (-not (Test-Path $f)) { $missing += $o; continue }
         $pt = Read-Utf8File $f
-        if ((Read-Frontmatter $pt).Meta['agent'] -ne 'operator') { $badRef += "$o（agent）" }
+        if ((Get-StepPrompt -Root $pr -Step $o -Values @{ project = 'P-DIR'; task = 'T-001' }).Agent -ne 'operator') { $badRef += "$o（agent）" }
         foreach ($m in [regex]::Matches($pt, 'tools/([A-Za-z-]+)\.ps1')) { if (-not (Test-Path (Join-Path $pr "tools/$($m.Groups[1].Value).ps1"))) { $badRef += "$o → $($m.Value)" } }
     }
     Assert ($missing.Count -eq 0 -and $badRef.Count -eq 0) '人の操作ごとにチャットの依頼があり、あるスクリプトだけを使う' (($missing + $badRef) -join ', ')

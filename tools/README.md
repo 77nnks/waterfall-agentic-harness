@@ -1,6 +1,6 @@
 # tools
 
-ハーネスの裏で動くスクリプトです。**人は直接実行しません。** 人は VS Code の Copilot Chat で決まった依頼（`/setup`、`/new-project`、`/approve`、`/run`、`/complete` など。`.github/prompts/`）を使い、操作役（`operator` エージェント）や各エージェントが、ここのスクリプトを決まった引数で実行します。下の表の「実行するもの」の「operator」は、人が依頼で頼んだときだけ実行するものです（承認と merge は、中身を見せて人の「はい」を待つ）。
+ハーネスの裏で動くスクリプトです。**人は直接実行しません。** 人は VS Code の Copilot Chat で決まった依頼（`/start`、`/setup`、`/new-project`、`/approve`、`/run`、`/complete` など。スキル `.github/skills/<依頼>/`）を使い、操作役（`operator` エージェント）や各エージェントが、ここのスクリプトを決まった引数で実行します。下の表の「実行するもの」の「operator」は、人が依頼で頼んだときだけ実行するものです（承認と merge は、中身を見せて人の「はい」を待つ）。
 
 | 人が使う依頼 | 裏で動くスクリプト |
 |---|---|
@@ -13,7 +13,7 @@
 | `/complete` | `check-complete.ps1 -Report`（`-Merge`） |
 | `/apply-knowledge` | `apply-knowledge.ps1 -Commit`、`apply-team-profile.ps1` |
 | `/update-harness` | `install-harness.ps1 -Update` |
-| `/next` | `status.ps1` |
+| `/start` | `doctor.ps1`、`status.ps1`（見るだけ） |
 
 以下は、ハーネスを直す人向けの説明です。すべて PowerShell で、正式な実行環境は **PowerShell 7（`pwsh`）** です。すべて PowerShell で、正式な実行環境は **PowerShell 7（`pwsh`）** です。Windows 標準の PowerShell 5.1 でも動く書き方にしています（Git のフックは、PowerShell 7 がないPCでは 5.1 で動くため）。
 

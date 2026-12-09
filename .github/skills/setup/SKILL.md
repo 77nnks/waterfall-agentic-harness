@@ -1,7 +1,12 @@
 ---
-description: 初期セットアップ（このPCで1回。既存システムの場所、汎用ナレッジ、担当者名、NGワード）
-agent: operator
+name: setup
+description: 【人の操作】初期セットアップ（このPCで1回。既存システムの場所、汎用ナレッジ、担当者名、NGワード）
+disable-model-invocation: true
+metadata:
+  agent: operator
 ---
+この依頼は **operator** エージェントが行います。今のエージェントが operator でなければ、operator をサブエージェントとして呼び出し、この依頼の手順をそのまま任せてください（自分では進めない）。
+
 操作: setup
 
 このPCでハーネスを使えるようにしてください。ふつうはハーネスのリポジトリで行います。

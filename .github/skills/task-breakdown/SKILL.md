@@ -1,6 +1,7 @@
 ---
 name: task-breakdown
 description: 承認済みの設計項目から、実装モデルが1つずつ実装できるタスクに分解し、tasks/ に書く。タスク分解や実装計画を依頼されたときに使う。
+user-invocable: false
 ---
 
 # タスク分解
@@ -70,7 +71,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/schedule-tasks.ps1 -Path tas
 
 ## 設計書が変わったとき
 
-承認したあとで設計項目の中身が変わると、その項目のタスクは `tools/sync-design.ps1 -Mark` で「要確認」になります（タスクの「設計の確認」に、計画したときの内容が記録されている）。人が承認し直したら、design-change の依頼（`.github/prompts/design-change.prompt.md`）の手順で見直します。
+承認したあとで設計項目の中身が変わると、その項目のタスクは `tools/sync-design.ps1 -Mark` で「要確認」になります（タスクの「設計の確認」に、計画したときの内容が記録されている）。人が承認し直したら、design-change の依頼（`.github/skills/design-change/SKILL.md`）の手順で見直します。
 
 - 完了していないタスク：受け入れ条件・修正するファイルを設計に合わせて直す
 - 完了したタスクにさらに修正が必要なとき：元のタスクは直さず、変更への対応のタスクを新しく作る

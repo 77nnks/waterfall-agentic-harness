@@ -1,14 +1,21 @@
 ---
-description: 案件のリポジトリを作る（EC・UI のベースにする場所も指定する）
-agent: operator
+name: new-project
+description: 【人の操作】案件のリポジトリを作る（EC・UI のベースにする場所も指定する）
+disable-model-invocation: true
+metadata:
+  agent: operator
 ---
+この依頼は **operator** エージェントが行います。今のエージェントが operator でなければ、operator をサブエージェントとして呼び出し、この依頼の手順をそのまま任せてください（自分では進めない）。
+
+案件ID（例：P-2026-07）、案件名、作る場所（例：C:\dev\projects）が依頼に書かれていなければ、まとめて1回で人に聞きます。
+
 操作: new-project
 
 新しい案件のリポジトリを作ってください。ハーネスのリポジトリで行います。
 
-- 案件ID：${input:id:案件ID（例：P-2026-07）}
-- 案件名：${input:name:案件名（例：設定読み込みの改修）}
-- 作る場所：${input:dir:案件のリポジトリを作るフォルダ（例：C:\dev\projects）}
+- 案件ID：<案件ID>
+- 案件名：<案件名>
+- 作る場所：<作る場所>
 
 1. `.harness/config.json` の systems（既定の場所）を一覧で見せ、「この案件でベースにする場所が違うシステムはあるか」を聞く。違うものだけ、名前と場所（言語を変えるなら言語も）を答えてもらう
 2. `tools/new-project.ps1 -Id <案件ID> -Name <案件名> -Dir <作る場所>` を実行する。場所を変えるシステムがあれば `-System '<名前>=<場所>,<名前>=<場所>|<言語>'` を付ける（1つの引数にカンマで並べる）
