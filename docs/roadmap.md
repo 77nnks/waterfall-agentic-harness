@@ -170,6 +170,7 @@
 | セットアップは設定ファイル1つ。既存システムは EC・UI のように場所も言語も別々に書ける。足りないものは注意だけ | `.harness/config.json`、`templates/harness-config.json`、`add-system.ps1 -Lang` |
 | まとめ役は残すが、注意では止まらず最後まで進める。未承認の設計項目のタスクは始めない（設計の承認は人のゲート） | `run-project.ps1`、`schedule-tasks.ps1` |
 | 完了確認は表示が中心。×（未完了）と △（参考の注意）を見て、人の判断で merge する | `check-complete.ps1` |
+| やり取りの役割分担と入力画面（12月9日）：サブエージェントからの質問は人に届かないので、人に聞くこと・「はい」の確認はメインのエージェント、スクリプトの実行は operator（質問せず「人に聞くこと」を返す）に分ける。工程の依頼も、任されたエージェントは質問しない。初期セットアップは Windows の入力画面（`setup-dialog.ps1`。フォルダの参照、言語の選択）で入れ、出せないときはチャットで聞く | `.github/skills/`、`operator.agent.md`、`tools/setup-dialog.ps1` |
 | Copilot ハーネスでの総点検（12月9日）：エージェントごとのフックを Copilot の形（bash / powershell、実行ポリシーの回避つき）にする。スキルの frontmatter を Copilot が読む項目だけにし（metadata をやめ、担当は本文の先頭で示す）、サブエージェントを呼べないときは Agent の切り替えを案内する。/run は待ち時間で戻っても最後まで待つ。実機確認に、フォルダの信頼、Agent は既定のまま、Copilot ハーネスのモデルIDを追記 | `.github/agents/`、`.github/skills/`、`Get-StepPrompt`、`docs/verification.md` |
 | 依頼をプロンプトファイルからスキルに移す（12月9日）：VS Code の既定の Copilot ハーネスはプロンプトファイルを読まない（Local ハーネスは 2027年2月に削除）。依頼はすべて `.github/skills/<依頼>/SKILL.md`（`/` で呼ぶ。`disable-model-invocation: true`）にし、担当のエージェントは手順の先頭の「この依頼は **<エージェント>** エージェントが行います」（サブエージェントに任せる）で決める。エージェントが中で使うスキルは `user-invocable: false` で `/` の候補から外す。入口を `/start` にまとめ（`/next` は廃止）、`/start-wave` を `/wave` に改名。`-Update` で以前のプロンプトファイルを片付ける | `.github/skills/`、`Get-StepPrompt`、`install-harness.ps1` |
 | 総点検の続き（12月9日）：タスクの worktree からのフックの記録（hookLog）を元のリポジトリに残す（worktree と一緒に消えていた）。ハーネスのリポジトリの診断では、信頼したフォルダを示すだけにする。commit-msg の案内をチャットの依頼に直す | `pre-tool-use.ps1`、`doctor.ps1`、`commit-msg.ps1` |

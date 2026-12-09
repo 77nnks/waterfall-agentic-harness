@@ -4,7 +4,7 @@
 
 | 人が使う依頼 | 裏で動くスクリプト |
 |---|---|
-| `/setup` | `doctor.ps1`、`install-hooks.ps1`、`add-system.ps1`、`init-shared-knowledge.ps1`、`set-author.ps1` |
+| `/setup` | `doctor.ps1`、`setup-dialog.ps1`（入力画面。中で `add-system`・`init-shared-knowledge`・`set-author`・`install-hooks` と同じ保存をする） |
 | `/new-project` | `new-project.ps1 -Dir -System` |
 | `/systems` | `add-system.ps1` |
 | `/approve` | `check-design.ps1`、`approve-design.ps1` |
@@ -56,6 +56,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 | `lint/run-lint.ps1` | 独自Lintルールを実行する。`02_変更後` は `01_変更前` から変わった行だけを見る（`-Scope BeforeAfter` は案件全体） | implementer、フック |
 | `lint/check-source.ps1` | 02_変更後 のソースの文字コード・改行が 01_変更前 と変わっていないかと、修正箇所が修正コメント（`lint/change-marker.json`）で囲まれているかを確認する | implementer（run-checks 経由）、完了確認 |
 | `set-author.ps1` | 修正コメントに入れる担当者の名前を `.harness/config.json` に書く | operator（人の依頼で） |
+| `setup-dialog.ps1` | 初期セットアップの入力画面（Windows）。既存システム・汎用ナレッジ・担当者・NGワードをまとめて入れて保存する。`-ValuesFile` で画面を出さずに保存（終了コード 0 保存 / 3 キャンセル / 2 画面を出せない） | operator（`/setup`） |
 | `lint/test-rules.ps1` | 独自Lintルールの検出テストを実行する（案件と汎用の両方） | operator、planner |
 | `hooks/pre-tool-use.ps1` | Copilotのフック：元のソース（既存システムと 01_変更前）の編集と、担当の範囲（タスクの修正するファイル、`-Agent` 付きでエージェントごとの編集範囲）の外の編集だけを止める | フック |
 | `hooks/post-tool-use.ps1` | Copilotのフック：編集したファイルをチェックし、修正を促す | フック |

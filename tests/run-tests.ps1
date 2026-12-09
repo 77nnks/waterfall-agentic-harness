@@ -740,6 +740,28 @@ try {
     Invoke-Git $target commit -q -m '[TASKS] テストの後片付け' --no-verify
 
     # ------------------------------------------------------------ 案件のリポジトリを作る（new-project -Dir）
+    Write-Output 'setup-dialog'
+    # 初期セットアップの入力画面：画面を出さずに値のファイルで保存する経路（チャットで答えた値と、テスト）
+    $sr = Join-Path $tmp 'setup-repo'
+    New-Item -ItemType Directory -Path $sr -Force | Out-Null
+    Invoke-Git $sr init -q
+    Write-Utf8File (Join-Path $sr '.harness/config.json') (@{ systems = @{ OLD = 'C:/old' }; agent = @{ maxParallel = 2 } } | ConvertTo-Json -Depth 5)
+    $ecDir = Join-Path $tmp 'setup-src/EC'
+    New-Item -ItemType Directory -Path $ecDir -Force | Out-Null
+    $vf = Join-Path $tmp 'setup-values.json'
+    Write-Utf8File $vf (@{ systems = @(@{ name = 'EC'; path = $ecDir; lang = 'cpp' }, @{ name = 'UI'; path = (Join-Path $tmp 'setup-src/UI'); lang = 'csharp' }); sharedKnowledge = (Join-Path $tmp 'setup-knowledge'); author = '<担当者名>'; ngWords = @('ClientA', ' ', 'ClientB') } | ConvertTo-Json -Depth 5)
+    $sd = Join-Path (Split-Path -Parent $here) 'tools/setup-dialog.ps1'
+    $r = Invoke-Script $sd @('-Root', $sr, '-ValuesFile', $vf) -WorkDir $sr
+    $scfg = (Read-Utf8File (Join-Path $sr '.harness/config.json')) | ConvertFrom-Json
+    $sl = Get-SystemList $sr
+    $ngT = Read-Utf8File (Join-Path $sr '.harness/ng-words.txt')
+    Assert ($r.Code -eq 0 -and $sl.Count -eq 2 -and ($sl | Where-Object Name -eq 'EC').Lang -eq 'cpp' -and -not ($sl | Where-Object Name -eq 'OLD') -and $scfg.author -eq '<担当者名>' -and $scfg.sharedKnowledge -and $scfg.agent.maxParallel -eq 2 -and $ngT -match 'ClientA' -and $ngT -match 'ClientB' -and $r.Out -match 'UI = .*フォルダがまだありません') '入力した値で、既存システム（消した行は消す）・汎用ナレッジ・担当者・NGワードを保存し、ほかの設定は残す' ($r.Out + $r.Err)
+    Assert ((& git -C $sr config --get core.hooksPath) -eq '.githooks') '初期セットアップで Git のフックも有効にする'
+    if (-not $IsWindows) {
+        $r = Invoke-Script $sd @('-Root', $sr) -WorkDir $sr
+        Assert ($r.Code -eq 2 -and $r.Out -match 'チャットで答えて') '入力画面を出せないときは、チャットで答えるよう返す（止まらない）' $r.Out
+    }
+
     Write-Output 'new-project -Dir'
     $hcopy = Join-Path $tmp 'harness-copy'
     New-Item -ItemType Directory -Path $hcopy -Force | Out-Null
@@ -846,6 +868,20 @@ try {
     foreach ($d in (Get-ChildItem (Join-Path $pr '.github/skills') -Directory)) { foreach ($k in (Read-Frontmatter (Read-Utf8File (Join-Path $d.FullName 'SKILL.md'))).Meta.Keys) { if ($okKeys -notcontains $k) { $badKeys += "$($d.Name):$k" } } }
     $hookBad = @(Get-ChildItem (Join-Path $pr '.github/agents') -Filter *.agent.md | Where-Object { $t = Read-Utf8File $_.FullName; $t -match '(?m)^hooks:' -and ($t -notmatch '(?m)^\s+powershell: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/hooks/pre-tool-use\.ps1 -Agent' -or $t -match '(?m)^\s+windows:') })
     Assert ($badKeys.Count -eq 0 -and $hookBad.Count -eq 0) 'スキルは決まった項目だけ。エージェントごとのフックは Copilot の形（bash / powershell）' (($badKeys + @($hookBad | ForEach-Object Name)) -join ', ')
+    # 人とのやり取りはメインのエージェント、スクリプトの実行は operator（サブエージェントの質問は人に届かない）
+    $roleBad = @()
+    foreach ($o in @('start', 'setup', 'systems', 'new-project', 'approve', 'run', 'integrate', 'complete', 'apply-knowledge', 'update-harness')) {
+        $t = Read-Utf8File (Join-Path $pr ".github/skills/$o/SKILL.md")
+        if ($t -notmatch '【メイン】' -or $t -notmatch '【operator】' -or $t -notmatch 'operator は人に質問せず') { $roleBad += $o }
+    }
+    foreach ($o in @('impact', 'plan', 'it', 'design-change', 'wave', 'implement', 'review', 'design-review', 'knowledge', 'team-map')) {
+        if ((Read-Utf8File (Join-Path $pr ".github/skills/$o/SKILL.md")) -notmatch '任されたエージェントは人に質問しません') { $roleBad += $o }
+    }
+    foreach ($o in @('approve', 'complete')) {
+        $t = Read-Utf8File (Join-Path $pr ".github/skills/$o/SKILL.md")
+        if ($t -notmatch '【メイン】[^\n]*しますか？」と聞く') { $roleBad += "$o（確認）" }
+    }
+    Assert ($roleBad.Count -eq 0) '人に聞くことと「はい」の確認はメインのエージェントが行い、任されたエージェントは人に質問しない' ($roleBad -join ', ')
     $st = Read-Utf8File (Join-Path $pr '.github/skills/start/SKILL.md')
     Assert ($st -match '【まずこれ】' -and $st -match 'サブエージェント') '/start が入口で、担当のエージェントに任せる'
     # 人の操作はチャットの依頼から（PowerShell のコマンドを打たない）
