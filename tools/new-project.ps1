@@ -9,6 +9,7 @@
     3. ハーネスのリポジトリの .harness/config.json（既存システムの場所の既定、汎用ナレッジ、エージェントの呼び出しなど）と
        .harness/ng-words.txt をコピーし、Git のフックを有効にする（tools/install-hooks.ps1）
        -System で、この案件で使う既存システムのベースの場所を指定する（既定の場所を案件ごとに置き換える）
+       -ReplaceSystems を付けると、-System で指定したシステムだけにする（入力画面 new-project-dialog.ps1 から使う）
     4. 導入を commit し、新しいリポジトリで下の手順を行う
   -Dir を付けずに、案件のリポジトリで実行すると、そのリポジトリで下の手順だけを行う。
 
@@ -37,6 +38,7 @@ param(
     [string]$Root,
     [string]$Dir,
     [string[]]$System = @(),
+    [switch]$ReplaceSystems,
     [switch]$NoCommit
 )
 $ErrorActionPreference = 'Stop'
@@ -53,6 +55,16 @@ foreach ($s in @($System | ForEach-Object { $_ -split ',' } | ForEach-Object { $
 }
 function Set-ProjectSystems {
     param([string]$RepoRoot)
+    if ($ReplaceSystems -and $systemSpecs.Count -gt 0) {
+        # 入力画面から：指定したシステムだけにする（コピーした設定に残っていた古い場所は使わない）
+        $cf = Join-Path $RepoRoot '.harness/config.json'
+        if (Test-Path -LiteralPath $cf) {
+            $c = [ordered]@{}
+            foreach ($p in ((Read-Utf8File $cf) | ConvertFrom-Json).PSObject.Properties) { $c[$p.Name] = $p.Value }
+            $c['systems'] = [pscustomobject]@{}
+            Write-Utf8File $cf (([pscustomobject]$c) | ConvertTo-Json -Depth 6)
+        }
+    }
     foreach ($sp in $systemSpecs) {
         $r = Set-SystemConfig -Root $RepoRoot -Name $sp.Name -Path $sp.Path -Lang $sp.Lang
         Write-Output ("この案件の既存システム：{0} = {1}{2}{3}" -f $r.Name, $r.Path, $(if ($r.Lang) { "（$($r.Lang)）" } else { '' }), $(if ($r.Exists) { '' } else { '　注意: フォルダがまだありません' }))

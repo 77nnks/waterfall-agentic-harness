@@ -79,10 +79,9 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
   <div class="cmd"><pre>git clone https://github.com/77nnks/waterfall-agentic-harness.git C:\dev\waterfall-agentic-harness</pre></div>
 
   <h3>3. VS Code で開き、Copilot Chat で /setup</h3>
-  <p>ハーネスのリポジトリを VS Code で開き（「信頼する」を選ぶ）、Copilot Chat で <code>/setup</code> を使います。Windows の入力画面が開くので、次のことを入れて「保存する」を押します。今の設定が最初から入っていて、フォルダは「参照…」で選べます。最後に環境を診断し、足りないものと直し方がチャットに出ます。何があっても止めません。入力画面を出せない環境では、チャットで聞かれます。</p>
+  <p>ハーネスのリポジトリを VS Code で開き（「信頼する」を選ぶ）、Copilot Chat で <code>/setup</code> を使います。Windows の入力画面が開くので、次のことを入れて「保存する」を押します。今の設定が最初から入っていて、フォルダは「参照…」で選べます。既存システムの場所は案件ごとに違うので、ここではなく案件を作るとき（<code>/new-project</code>）に指定します。最後に環境を診断し、足りないものと直し方がチャットに出ます。何があっても止めません。入力画面を出せない環境では、チャットで聞かれます。</p>
   <div class="cmd"><pre>/setup</pre></div>
   <ol class="steps">
-    <li><b>既存システム</b>：名前（EC、UI など）、ソースの場所、言語（<code>cpp</code> / <code>c</code> / <code>csharp</code> / <code>other</code>）。場所も言語も違うシステムを並べられます。ここで答えるのは既定の場所で、案件ごとに変えられます</li>
     <li><b>汎用ナレッジの置き場所</b>：案件をまたいで引き継ぐ指摘の置き場所（任意。なければ作る）</li>
     <li><b>担当者の名前</b>：<code>.c</code>・<code>.cpp</code> の修正コメントに入れる名前（任意）</li>
     <li><b>NGワード</b>：客先名など commit に含めてはいけない語（任意。ここだけは commit を止めます）</li>
@@ -91,8 +90,8 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
 
   <h3>以前の環境から持ち込むもの</h3>
   <ul>
-    <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、<code>/setup</code> でその場所を答えます</li>
-    <li><b>NGワード</b>：<code>.harness/ng-words.txt</code> は Git に入らないので、コピーするか <code>/setup</code> で答えます</li>
+    <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、<code>/setup</code> の入力画面でその場所を入れます</li>
+    <li><b>NGワード</b>：<code>.harness/ng-words.txt</code> は Git に入らないので、コピーするか <code>/setup</code> の入力画面で入れます</li>
     <li><b>進行中の案件のリポジトリ</b>：ハーネスのリポジトリで <code>/update-harness</code> を使い、新しい版にします。案件で書き換えた設定（<code>lint/change-marker.json</code> など）は残ります</li>
   </ul>
   <p class="note">以前の版（チェックで止める作り）は、ブランチ <code>archive/v1-full</code> に残しています。</p>
@@ -105,7 +104,13 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
 
   <h3>① 案件のリポジトリを作る（ハーネスのリポジトリの Copilot Chat で）</h3>
   <div class="cmd"><pre>/new-project</pre></div>
-  <p>案件ID（例：P-2026-07）、案件名、作る場所（例：<code>C:\dev\projects</code>）を聞かれます。続けて、既定の既存システムの場所が一覧で出るので、この案件でベースにする EC・UI の版（置き場所）が違うものだけ答えます。答えなかったものは既定の場所のまま、言語も既定を引き継ぎます。この案件の場所は案件のリポジトリの設定に入り、ほかの案件には影響しません。</p>
+  <p>入力画面が開くので、次を入れて「案件を作る」を押します。前回の作る場所と、システムの名前・言語は最初から入っているので、ふつうは案件ID・案件名と各システムの場所を選ぶだけです。入力画面を出せない環境では、チャットで聞かれます。</p>
+  <ul>
+    <li><b>案件ID・案件名</b>：例：P-2026-07、設定読み込みの改修</li>
+    <li><b>作る場所</b>：この下に <code>&lt;案件ID&gt;</code> のフォルダができます（例：<code>C:\dev\projects</code>）</li>
+    <li><b>既存システム</b>：この案件でベースにするシステムごとに、名前（EC、UI など）、ソースの場所（「参照…」で選ぶ）、言語（<code>cpp</code> / <code>c</code> / <code>csharp</code> / <code>other</code>）。EC と UI のように、場所も言語も違うものを並べられます</li>
+  </ul>
+  <p>この案件の既存システムの場所は案件のリポジトリの設定に入り、ほかの案件には影響しません。</p>
   <p>できた <code>C:\dev\projects\P-2026-07</code> を VS Code で開きます。以降はこのフォルダの Copilot Chat で進めます。案件の途中で既存システムの場所を変えるときは <code>/systems</code> を使います。</p>
 
   <h3>② 設計書を書き、承認する（ゲート1）</h3>
@@ -174,9 +179,9 @@ tr.g td:first-child{border-left:4px solid var(--hum)}
 <script>
 {
 const rows = [
-  ['PCごとに1回', '/setup（ハーネスのリポジトリ）', '既存システム、汎用ナレッジ、担当者名、NGワードを答える。環境の診断も行う'],
-  ['案件の開始', '/new-project（ハーネスのリポジトリ）', '案件のリポジトリとひな形を作る。EC・UI のベースにする場所が既定と違えば答える'],
-  ['既存システムの場所', '/systems（どちらでも）', '確かめる・変える。案件のリポジトリでは、その案件の場所だけが変わる'],
+  ['PCごとに1回', '/setup（ハーネスのリポジトリ）', '入力画面で、汎用ナレッジ、担当者名、NGワードを入れる。環境の診断も行う'],
+  ['案件の開始', '/new-project（ハーネスのリポジトリ）', '入力画面で、案件ID・名前・作る場所と、この案件の EC・UI の場所を入れる。案件のリポジトリとひな形ができる'],
+  ['案件の途中で', '/systems（案件のリポジトリ）', '既存システムの場所を確かめる・変える'],
   ['設計', '/design-review', '設計書の書き方のチェックと点検'],
   ['設計の承認', '/approve', '承認する項目を選び、「はい」で承認する', true],
   ['設計の承認の後', '/run', 'まとめ役：承認済みの項目の影響調査から統合まで'],

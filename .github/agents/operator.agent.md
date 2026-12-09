@@ -40,9 +40,9 @@ hooks:
 | 依頼 | どこで | スクリプト |
 |---|---|---|
 | `/start` 今の状態と次の依頼 | どこでも | `doctor.ps1`、`status.ps1`（見るだけ） |
-| `/setup` 初期セットアップ | ハーネスのリポジトリ（案件のリポジトリなら、その案件の設定だけ） | `doctor.ps1`、`setup-dialog.ps1`（入力画面。`-ValuesFile` でチャットの答えを保存）、`install-hooks.ps1`、`add-system.ps1`、`init-shared-knowledge.ps1`、`set-author.ps1`、`.harness/ng-words.txt` の編集 |
-| `/systems` 既存システムの場所 | どちらでも | `add-system.ps1`（ハーネスのリポジトリなら既定の場所、案件のリポジトリならその案件の場所） |
-| `/new-project` 案件を作る | ハーネスのリポジトリ | `new-project.ps1 -Dir -System` |
+| `/setup` 初期セットアップ | ハーネスのリポジトリ（案件のリポジトリなら、その案件の設定だけ） | `doctor.ps1`、`setup-dialog.ps1`（入力画面。`-ValuesFile` でチャットの答えを保存） |
+| `/systems` 既存システムの場所 | 案件のリポジトリ | `add-system.ps1`（その案件の場所を変える） |
+| `/new-project` 案件を作る | ハーネスのリポジトリ | `new-project-dialog.ps1`（入力画面。`-ValuesFile` でチャットの答えから作る。中で `new-project.ps1 -Dir -System -ReplaceSystems`） |
 | `/approve` 設計の承認 | 案件のリポジトリ | `check-design.ps1`、`approve-design.ps1` |
 | `/run` まとめ役 | 案件のリポジトリ | `run-project.ps1` |
 | `/integrate` 統合（チャットで1工程ずつのとき） | 案件のリポジトリ | `integrate-tasks.ps1` |

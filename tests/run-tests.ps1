@@ -749,13 +749,13 @@ try {
     $ecDir = Join-Path $tmp 'setup-src/EC'
     New-Item -ItemType Directory -Path $ecDir -Force | Out-Null
     $vf = Join-Path $tmp 'setup-values.json'
-    Write-Utf8File $vf (@{ systems = @(@{ name = 'EC'; path = $ecDir; lang = 'cpp' }, @{ name = 'UI'; path = (Join-Path $tmp 'setup-src/UI'); lang = 'csharp' }); sharedKnowledge = (Join-Path $tmp 'setup-knowledge'); author = '<担当者名>'; ngWords = @('ClientA', ' ', 'ClientB') } | ConvertTo-Json -Depth 5)
+    Write-Utf8File $vf (@{ sharedKnowledge = (Join-Path $tmp 'setup-knowledge'); author = '<担当者名>'; ngWords = @('ClientA', ' ', 'ClientB') } | ConvertTo-Json -Depth 5)
     $sd = Join-Path (Split-Path -Parent $here) 'tools/setup-dialog.ps1'
     $r = Invoke-Script $sd @('-Root', $sr, '-ValuesFile', $vf) -WorkDir $sr
     $scfg = (Read-Utf8File (Join-Path $sr '.harness/config.json')) | ConvertFrom-Json
     $sl = Get-SystemList $sr
     $ngT = Read-Utf8File (Join-Path $sr '.harness/ng-words.txt')
-    Assert ($r.Code -eq 0 -and $sl.Count -eq 2 -and ($sl | Where-Object Name -eq 'EC').Lang -eq 'cpp' -and -not ($sl | Where-Object Name -eq 'OLD') -and $scfg.author -eq '<担当者名>' -and $scfg.sharedKnowledge -and $scfg.agent.maxParallel -eq 2 -and $ngT -match 'ClientA' -and $ngT -match 'ClientB' -and $r.Out -match 'UI = .*フォルダがまだありません') '入力した値で、既存システム（消した行は消す）・汎用ナレッジ・担当者・NGワードを保存し、ほかの設定は残す' ($r.Out + $r.Err)
+    Assert ($r.Code -eq 0 -and $scfg.author -eq '<担当者名>' -and $scfg.sharedKnowledge -and $scfg.agent.maxParallel -eq 2 -and $ngT -match 'ClientA' -and $ngT -match 'ClientB' -and @($sl | Where-Object Name -eq 'OLD').Count -eq 1 -and $r.Out -notmatch '既存システム') '初期セットアップは汎用ナレッジ・担当者・NGワードだけを保存し、既存システムやほかの設定は触らない' ($r.Out + $r.Err)
     Assert ((& git -C $sr config --get core.hooksPath) -eq '.githooks') '初期セットアップで Git のフックも有効にする'
     if (-not $IsWindows) {
         $r = Invoke-Script $sd @('-Root', $sr) -WorkDir $sr
@@ -796,6 +796,20 @@ try {
     Assert ($r.Out.Trim() -eq '{}') 'この案件で使わない既定の場所は、この案件のフックの対象外' $r.Out
     $r = Invoke-Script (Join-Path $pr2 'tools/add-system.ps1') @('-Name', 'EC', '-Path', (Join-Path $sys 'EC')) -WorkDir $pr2
     Assert ($r.Code -eq 0 -and ((Get-SystemList $pr2) | Where-Object { $_.Name -eq 'EC' }).Path -match '/system/EC$') '案件の途中で、案件のリポジトリの場所だけを変えられる' ($r.Out + $r.Err)
+    # 案件を作る入力画面：画面を出さずに値のファイルで作る（チャットで答えた値と、テスト）
+    $npv = Join-Path $tmp 'np-values.json'
+    Write-Utf8File $npv (@{ id = 'P-DLG'; name = '入力画面の案件'; dir = $projects; systems = @(@{ name = 'EC'; path = $ecV2; lang = 'cpp' }, @{ name = 'NEWUI'; path = (Join-Path $tmp 'ui-x'); lang = 'csharp' }, @{ name = ''; path = '' }) } | ConvertTo-Json -Depth 5)
+    $r = Invoke-Script (Join-Path $hcopy 'tools/new-project-dialog.ps1') @('-ValuesFile', $npv) -WorkDir $hcopy
+    $dl = Get-SystemList (Join-Path $projects 'P-DLG')
+    $hcfg = (Read-Utf8File (Join-Path $hcopy '.harness/config.json')) | ConvertFrom-Json
+    Assert ($r.Code -eq 0 -and $dl.Count -eq 2 -and ($dl | Where-Object Name -eq 'NEWUI').Lang -eq 'csharp' -and -not ($dl | Where-Object Name -eq 'UI') -and $hcfg.projectDefaults.dir -eq $projects -and @($hcfg.projectDefaults.systems).Count -eq 2 -and -not $hcfg.projectDefaults.systems[0].path) '入力画面の値で案件を作り、既存システムは指定したものだけにする。作る場所とシステムの名前・言語を次のために覚える（場所は覚えない）' ($r.Out + $r.Err)
+    Write-Utf8File $npv (@{ id = 'X-1'; name = ''; dir = $projects; systems = @(@{ name = 'E C'; path = 'C:/a' }) } | ConvertTo-Json -Depth 5)
+    $r = Invoke-Script (Join-Path $hcopy 'tools/new-project-dialog.ps1') @('-ValuesFile', $npv) -WorkDir $hcopy
+    Assert ($r.Code -eq 1 -and $r.Out -match '案件ID' -and $r.Out -match '案件名' -and $r.Out -match 'E C') '入力の誤りは、作る前にまとめて知らせる' $r.Out
+    if (-not $IsWindows) {
+        $r = Invoke-Script (Join-Path $hcopy 'tools/new-project-dialog.ps1') -WorkDir $hcopy
+        Assert ($r.Code -eq 2 -and $r.Out -match 'チャットで答えて') '案件を作る入力画面を出せないときは、チャットで答えるよう返す' $r.Out
+    }
     $r = Invoke-Script (Join-Path $hcopy 'tools/new-project.ps1') @('-Id', 'P-DIR3', '-Name', 'x', '-Dir', $projects, '-System', 'EC') -WorkDir $hcopy
     Assert ($r.Code -eq 1 -and $r.Out -match '名前=場所') '-System の書き方が違えば、作る前に知らせる' $r.Out
 

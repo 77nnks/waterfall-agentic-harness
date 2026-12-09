@@ -1,8 +1,4 @@
 {
-  "systems": {
-    "EC": { "path": "C:/src/product/EC", "lang": "cpp" },
-    "UI": { "path": "D:/repos/product-ui", "lang": "csharp" }
-  },
   "sharedKnowledge": "C:/dev/waterfall-knowledge",
   "author": "<担当者名>"
 }

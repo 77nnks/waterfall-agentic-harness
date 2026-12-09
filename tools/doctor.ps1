@@ -73,7 +73,9 @@ else { Add-Result '.gitignore' 'NG' '.harness/ が含まれていません（PC�
 
 # 既存システムのソースとエージェントの呼び出し（まとめ役）
 $systems = Get-SystemRoots $Root
-if ($systems.Count -eq 0) { Add-Result '既存システムのソース' '注意' '登録されていません（影響調査とコピーができません）' '/setup（案件のリポジトリなら /systems）で登録してください' }
+$inHarnessRepo = (Test-Path -LiteralPath (Join-Path $Root 'tests/run-tests.ps1')) -and (Test-Path -LiteralPath (Join-Path $Root 'samples/trial'))
+if ($systems.Count -eq 0 -and $inHarnessRepo) { Add-Result '既存システムのソース' 'OK' '案件ごとに、/new-project の入力画面で指定します' }
+elseif ($systems.Count -eq 0) { Add-Result '既存システムのソース' '注意' '登録されていません（影響調査とコピーができません）' '/systems で指定してください' }
 foreach ($n in $systems.Keys) {
     if (Test-Path -LiteralPath $systems[$n] -PathType Container) { Add-Result "既存システム：$n" 'OK' $systems[$n] }
     else { Add-Result "既存システム：$n" 'NG' "フォルダがありません：$($systems[$n])" '/systems で登録し直してください' }
