@@ -840,6 +840,12 @@ try {
     $nameBad = @(Get-ChildItem (Join-Path $pr '.github/skills') -Directory | Where-Object { (Read-Frontmatter (Read-Utf8File (Join-Path $_.FullName 'SKILL.md'))).Meta['name'] -ne $_.Name })
     $hidden = @(Get-ChildItem (Join-Path $pr '.github/skills') -Directory | Where-Object { $t = Read-Utf8File (Join-Path $_.FullName 'SKILL.md'); $t -notmatch '(?m)^disable-model-invocation:\s*true' -and $t -notmatch '(?m)^user-invocable:\s*false' })
     Assert ($nameBad.Count -eq 0 -and $hidden.Count -eq 0) 'スキルの name はフォルダ名と同じ。エージェントが中で使うスキルは / の候補に出さない' ((@($nameBad) + @($hidden) | ForEach-Object Name) -join ', ')
+    # Copilot ハーネスが読む項目だけを書く（読まない項目があると、読み込みに失敗するおそれがある）
+    $okKeys = @('name', 'description', 'argument-hint', 'user-invocable', 'disable-model-invocation', 'context')
+    $badKeys = @()
+    foreach ($d in (Get-ChildItem (Join-Path $pr '.github/skills') -Directory)) { foreach ($k in (Read-Frontmatter (Read-Utf8File (Join-Path $d.FullName 'SKILL.md'))).Meta.Keys) { if ($okKeys -notcontains $k) { $badKeys += "$($d.Name):$k" } } }
+    $hookBad = @(Get-ChildItem (Join-Path $pr '.github/agents') -Filter *.agent.md | Where-Object { $t = Read-Utf8File $_.FullName; $t -match '(?m)^hooks:' -and ($t -notmatch '(?m)^\s+powershell: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/hooks/pre-tool-use\.ps1 -Agent' -or $t -match '(?m)^\s+windows:') })
+    Assert ($badKeys.Count -eq 0 -and $hookBad.Count -eq 0) 'スキルは決まった項目だけ。エージェントごとのフックは Copilot の形（bash / powershell）' (($badKeys + @($hookBad | ForEach-Object Name)) -join ', ')
     $st = Read-Utf8File (Join-Path $pr '.github/skills/start/SKILL.md')
     Assert ($st -match '【まずこれ】' -and $st -match 'サブエージェント') '/start が入口で、担当のエージェントに任せる'
     # 人の操作はチャットの依頼から（PowerShell のコマンドを打たない）

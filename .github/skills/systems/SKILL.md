@@ -2,10 +2,8 @@
 name: systems
 description: 【人の操作】既存システム（EC・UI など）の場所を確かめる・変える
 disable-model-invocation: true
-metadata:
-  agent: operator
 ---
-この依頼は **operator** エージェントが行います。今のエージェントが operator でなければ、operator をサブエージェントとして呼び出し、この依頼の手順をそのまま任せてください（自分では進めない）。
+この依頼は **operator** エージェントが行います。今のエージェントが operator でなければ、operator をサブエージェントとして呼び出し、この依頼の手順をそのまま任せてください（自分では進めない）。サブエージェントを呼べないとき（今のエージェントにその道具がないなど）は、何も進めずに「チャットの Agent を既定の Agent か operator に切り替えて、もう一度 /systems を使ってください」と伝えます。
 
 操作: systems
 

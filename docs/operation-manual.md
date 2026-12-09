@@ -10,7 +10,7 @@
 
 **人は PowerShell のコマンドを打ちません。** 操作はすべて VS Code の Copilot Chat で、決まった依頼（`/setup`、`/new-project`、`/approve`、`/run`、`/complete` など）を使って頼みます。依頼を受けた操作役（`operator` エージェント）が、裏で決まったスクリプト（`tools/*.ps1`）を実行して結果をまとめます。設計の承認と main への merge は、操作役が中身を見せて「はい」を待ってから行います。依頼を使うと、案件IDなど必要なものを聞かれます。
 
-**覚えるのは `/start` だけです。** VS Code の Copilot Chat（Session Target は既定の Copilot のまま）で `/start` を使うと、今いる場所と進み具合を見て、次に使う依頼を1つ案内します。迷ったら、いつでも `/start` です。
+**覚えるのは `/start` だけです。** VS Code の Copilot Chat（Session Target は既定の Copilot、Agent は既定の Agent のまま）で `/start` を使うと、今いる場所と進み具合を見て、次に使う依頼を1つ案内します。迷ったら、いつでも `/start` です。
 
 依頼はスキルとして入っていて、`/` で呼べます。候補の説明の頭で見分けます。
 

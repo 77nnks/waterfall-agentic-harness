@@ -11,8 +11,9 @@ hooks:
   preToolUse:
     - type: command
       matcher: "create|edit|str_replace_editor|apply_patch|bash|powershell|shell"
-      command: pwsh -NoProfile -File tools/hooks/pre-tool-use.ps1 -Agent planner
-      windows: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/hooks/pre-tool-use.ps1 -Agent planner
+      bash: pwsh -NoProfile -File tools/hooks/pre-tool-use.ps1 -Agent planner
+      powershell: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/hooks/pre-tool-use.ps1 -Agent planner
+      cwd: .
       timeoutSec: 15
 ---
 

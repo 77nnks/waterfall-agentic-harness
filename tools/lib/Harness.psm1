@@ -336,15 +336,16 @@ function Get-DesignInfo {
 function Get-StepPrompt {
     # 工程ごとの決まった依頼（.github/skills/<工程>/SKILL.md）を読み、<案件ID>・<タスクID> に値を入れて返す
     #   チャット（Copilot Chat で /<工程> と呼ぶスキル）とまとめ役が同じ文面を使うため
-    #   担当のエージェントは frontmatter の metadata の agent
+    #   担当のエージェントは、本文の先頭の「この依頼は **<エージェント>** エージェントが行います」
+    #   （スキルの frontmatter に決まった項目がないため。Copilot が読まない項目を書くと、読み込みに失敗するおそれがある）
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Step, [hashtable]$Values = @{})
     $file = Join-Path $Root ".github/skills/$Step/SKILL.md"
     if (-not (Test-Path -LiteralPath $file)) { throw "依頼のファイル .github/skills/$Step/SKILL.md がありません" }
     $raw = Read-Utf8File $file
     $fm = Read-Frontmatter $raw
     $agent = ''
-    $am = [regex]::Match(($raw -split '(?m)^---\s*$')[1], '(?m)^\s+agent:\s*(\S+)')
-    if ($am.Success) { $agent = $am.Groups[1].Value.Trim('"').Trim("'") }
+    $am = [regex]::Match($fm.Body, 'この依頼は \*\*([A-Za-z0-9_-]+)\*\* エージェントが行います')
+    if ($am.Success) { $agent = $am.Groups[1].Value }
     $body = $fm.Body.Trim()
     $map = @{ project = '案件ID'; task = 'タスクID' }
     foreach ($k in $map.Keys) {

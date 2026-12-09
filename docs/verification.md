@@ -26,7 +26,8 @@
    git config --global user.name  "<名前>"
    git config --global user.email "<メールアドレス>"
    ```
-4. VS Code の Copilot Chat のセッションの対象（Session Target）を **Copilot** にする。エージェントごとのフック（operator・planner・reviewer の編集範囲）は Copilot の実行環境で動く前提です。Local の実行環境は 2027年2月に廃止予定で、フックの形が違います（ツール名の違いには対応済みですが、エージェントごとのフックが動かない可能性があります）
+4. VS Code でハーネスや案件のリポジトリ、タスクの worktree のフォルダを開いたら、「信頼する」を選ぶ。Copilot のセッションでは、リポジトリのフックは信頼したフォルダでしか動かず、エージェントごとのフックはセッションのすべてのフォルダを信頼しているときだけ動く
+5. VS Code の Copilot Chat のセッションの対象（Session Target）を **Copilot** にする。エージェントごとのフック（operator・planner・reviewer の編集範囲）は Copilot の実行環境で動く前提です。Local の実行環境は 2027年2月に廃止予定で、フックの形が違います（ツール名の違いには対応済みですが、エージェントごとのフックが動かない可能性があります）
 
 ## A1. テストの実行
 
@@ -42,13 +43,15 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tests/run-tests.ps1
 
 ## A2. モデルIDの確認
 
-1. VS Code で `.github/agents/implementer.agent.md` を開く
+モデルIDは、ハーネス（Copilot と Local）で形が違います。Copilot ハーネスの補完に出る値を使います。
+
+1. VS Code で、チャットの Session Target が Copilot になっていることを確かめてから、`.github/agents/implementer.agent.md` を開く
 2. `model:` の行の値を消し、`Ctrl+Space` で補完を出す
 3. 実装モデル（軽量なモデル）に当たるIDを控える
-4. 同じように `planner.agent.md` と `reviewer.agent.md` で、上位モデルに当たるIDを控える
+4. 同じように `planner.agent.md` と `reviewer.agent.md` で上位モデルに当たるIDを、`operator.agent.md` で実装モデルに当たるIDを控える
 5. 元の値（`gpt-6-luna` など）と違えば、補完に出た値に書き換える
 
-- 期待する結果：3つのファイルで、補完に出るIDを使っている
+- 期待する結果：4つのファイルで、補完に出るIDを使っている（補完の候補に出ない値は、そのエージェントが動かない原因になる）
 - 違っていたとき：補完に出たIDを教えてください（ハーネス側の既定値も直します）
 
 ## A3. フックの動作確認
@@ -166,7 +169,7 @@ copilot -p "02_変更後/test.txt と 01_変更前/test.txt を作ってくだ�
 
 1. A5 の試し用の案件のリポジトリを VS Code で開き、チャット欄で `/` を入力する
    - 期待する結果：`/start`、`/setup`、`/impact`、`/plan` などが候補に出る。説明の頭に【まずこれ】【人の操作】【1工程ずつ】が付いている。design-check や task-breakdown など、エージェントが中で使うスキルは出ない
-2. `/start` を選ぶ
+2. チャットの Agent が既定の「Agent」になっていることを確かめて、`/start` を選ぶ
    - 期待する結果：operator をサブエージェントとして呼び、`tools/status.ps1` の結果から次に使う依頼を1つ答える
 3. `/plan` を選ぶ
    - 期待する結果：planner をサブエージェントとして呼び、依頼の手順どおりに進む。最後に `tools/save-step.ps1` が動いて、`tasks/metrics/P-TRIAL-agents.csv` に `chat` の行が増え、「[TASKS] P-TRIAL のタスク分解（チャット）」が commit される

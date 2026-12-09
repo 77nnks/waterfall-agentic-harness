@@ -2,10 +2,8 @@
 name: new-project
 description: 【人の操作】案件のリポジトリを作る（EC・UI のベースにする場所も指定する）
 disable-model-invocation: true
-metadata:
-  agent: operator
 ---
-この依頼は **operator** エージェントが行います。今のエージェントが operator でなければ、operator をサブエージェントとして呼び出し、この依頼の手順をそのまま任せてください（自分では進めない）。
+この依頼は **operator** エージェントが行います。今のエージェントが operator でなければ、operator をサブエージェントとして呼び出し、この依頼の手順をそのまま任せてください（自分では進めない）。サブエージェントを呼べないとき（今のエージェントにその道具がないなど）は、何も進めずに「チャットの Agent を既定の Agent か operator に切り替えて、もう一度 /new-project を使ってください」と伝えます。
 
 案件ID（例：P-2026-07）、案件名、作る場所（例：C:\dev\projects）が依頼に書かれていなければ、まとめて1回で人に聞きます。
 

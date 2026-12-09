@@ -2,10 +2,8 @@
 name: update-harness
 description: 【人の操作・ときどき】案件のリポジトリのハーネスを新しい版に更新する
 disable-model-invocation: true
-metadata:
-  agent: operator
 ---
-この依頼は **operator** エージェントが行います。今のエージェントが operator でなければ、operator をサブエージェントとして呼び出し、この依頼の手順をそのまま任せてください（自分では進めない）。
+この依頼は **operator** エージェントが行います。今のエージェントが operator でなければ、operator をサブエージェントとして呼び出し、この依頼の手順をそのまま任せてください（自分では進めない）。サブエージェントを呼べないとき（今のエージェントにその道具がないなど）は、何も進めずに「チャットの Agent を既定の Agent か operator に切り替えて、もう一度 /update-harness を使ってください」と伝えます。
 
 更新する案件のリポジトリのフォルダ（例：C:\dev\projects\P-2026-07）が依頼に書かれていなければ、人に聞きます。
 
