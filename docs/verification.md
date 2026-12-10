@@ -7,11 +7,11 @@
 | A1 | Windows 上の PowerShell 7 でテストがすべて通るか | 5分 |
 | A2 | agent ファイルのモデルIDが、VS Code の補完に出る値と一致するか | 5分 |
 | A3 | Copilot が実際にファイルを編集するとき、フックが動いて止めるべき編集を止めるか | 15分 |
-| A4 | Copilot Chat の `/setup` で EC と UI（場所も言語も別）を登録し、`/new-project` で止まらずに案件を始められるか | 15分 |
+| A4 | Copilot Chat の `/harness-setup` で EC と UI（場所も言語も別）を登録し、`/harness-new-project` で止まらずに案件を始められるか | 15分 |
 | A5 | まとめ役（Copilot CLI）が、エージェント・Skill・フックを使って小さな案件を最後まで進められるか | 30分 |
 | A6 | 既存システムのソースの文字コードと、Copilot が編集しても文字コード・改行が保たれるか | 15分 |
-| A7 | VS Code のチャットで、工程ごとの決まった依頼（`/impact` など）が呼べ、指定したエージェントで動くか | 15分 |
-| A8 | 操作の依頼（`/approve`、`/complete` など）で、operator が決まったスクリプトだけを使い、承認と merge の前に「はい」を待つか | 15分 |
+| A7 | VS Code のチャットで、工程ごとの決まった依頼（`/harness-step-impact` など）が呼べ、指定したエージェントで動くか | 15分 |
+| A8 | 操作の依頼（`/harness-approve`、`/harness-complete` など）で、operator が決まったスクリプトだけを使い、承認と merge の前に「はい」を待つか | 15分 |
 
 ## 0. 準備
 
@@ -88,16 +88,16 @@ Copilot のチャット（エージェント）で、次の4つを1つずつ依�
 
 前の版では、cppcheck の PATH が通っていないとセットアップが先に進みませんでした。今の版では静的解析をハーネスで行わず、足りないものがあっても注意だけを出します。
 
-1. ハーネスのリポジトリを VS Code で開き、Copilot Chat で `/setup` を使う。開いた入力画面で「保存する」を押す（汎用ナレッジは空でよい）
+1. ハーネスのリポジトリを VS Code で開き、Copilot Chat で `/harness-setup` を使う。開いた入力画面で「保存する」を押す（汎用ナレッジは空でよい）
    - 期待する結果：入力画面が VS Code の前に開く（実行の許可を求められたら許可する）。既存システムの欄はない。保存すると、チャットに保存した内容と診断が出る。NG や注意があっても止まらない
    - 入力画面が開かない・後ろに隠れるとき：チャットの表示を控えてください（チャットで聞く流れに切り替わるはずです）
    - 質問がチャットに出ずに止まったように見えるとき：サブエージェントの表示を開いて、最後の出力を控えてください
    - 依頼が出ない・別のエージェントで動くとき：A7 と同じ確認をする
-2. Copilot Chat で `/new-project` を使う。開いた入力画面で、案件ID `P-TRY`、案件名「試し」、作る場所 `C:\dev\projects` と、EC（`cpp`）・UI（`csharp`）の実際の場所（「参照…」で選ぶ）を入れて「案件を作る」を押す
+2. Copilot Chat で `/harness-new-project` を使う。開いた入力画面で、案件ID `P-TRY`、案件名「試し」、作る場所 `C:\dev\projects` と、EC（`cpp`）・UI（`csharp`）の実際の場所（「参照…」で選ぶ）を入れて「案件を作る」を押す
    - 期待する結果：最後まで進み、案件のリポジトリができる。EC と UI は入れた場所になる
-   - もう一度 `/new-project` を使う（`P-TRY2`）：作る場所と、EC・UI の名前と言語が最初から入っていて、場所は空になっている。作らずにキャンセルしてよい
-3. できた案件のリポジトリを VS Code で開き、`/start` を使う
-   - 期待する結果：状況に、この案件の既存システムの場所が出る。次にすることがチャットの依頼（`/approve` など）で示され、PowerShell のコマンドは出ない
+   - もう一度 `/harness-new-project` を使う（`P-TRY2`）：作る場所と、EC・UI の名前と言語が最初から入っていて、場所は空になっている。作らずにキャンセルしてよい
+3. できた案件のリポジトリを VS Code で開き、`/harness-start` を使う
+   - 期待する結果：状況に、この案件の既存システムの場所が出る。次にすることがチャットの依頼（`/harness-approve` など）で示され、PowerShell のコマンドは出ない
 4. 案件のリポジトリで、EC と UI のソースをそれぞれ1つ、Copilot Chat で「このファイルの1行目に空行を足して」と頼む
    - 期待する結果：どちらも編集が止められる（既存システムは読むだけ）
 
@@ -110,7 +110,7 @@ Copilot のチャット（エージェント）で、次の4つを1つずつ依�
 ### 準備
 
 1. Copilot CLI を公式の手順で入れ、`copilot --version` が動くことと、ログイン済みであることを確認する
-2. Copilot CLI に、案件のリポジトリを置くフォルダごと信頼させる（例：`C:\dev\projects`、試しなら `C:\dev\harness-trial`）。そのフォルダでターミナルを開いて `copilot` を起動し、「このフォルダを記憶する」を選ぶ。タスクの worktree はリポジトリの隣（`<リポジトリ名>-worktrees`）にできるので、リポジトリのフォルダだけを信頼すると、worktree でフックが読まれないおそれがある（`/setup` の診断で「Copilot CLI の信頼」として確かめられる）
+2. Copilot CLI に、案件のリポジトリを置くフォルダごと信頼させる（例：`C:\dev\projects`、試しなら `C:\dev\harness-trial`）。そのフォルダでターミナルを開いて `copilot` を起動し、「このフォルダを記憶する」を選ぶ。タスクの worktree はリポジトリの隣（`<リポジトリ名>-worktrees`）にできるので、リポジトリのフォルダだけを信頼すると、worktree でフックが読まれないおそれがある（`/harness-setup` の診断で「Copilot CLI の信頼」として確かめられる）
 3. ハーネスのリポジトリで、試し用の一式（`samples/trial/`）から試し用の案件のリポジトリを作る。本番の案件や既存システムは使わず、ハーネスのリポジトリの設定も書き換えない
    ```powershell
    pwsh -NoProfile -ExecutionPolicy Bypass -File samples/trial/start-trial.ps1 -Dir C:\dev\harness-trial
@@ -126,7 +126,7 @@ Copilot のチャット（エージェント）で、次の4つを1つずつ依�
 copilot -p "あなたの名前（エージェント名）と、使える Skill の一覧を答えてください" --agent planner --allow-all -s --no-ask-user
 ```
 
-- 期待する結果：planner として答え、design-check や task-breakdown などの Skill が出る
+- 期待する結果：planner として答え、harness-design-checklist や harness-task-breakdown などの Skill が出る
 - 出ないとき：リポジトリのエージェントや Skill が読まれていません。Copilot CLI でこのフォルダを信頼済みにする（対話モードで一度開く）か、環境変数 `GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS=true`（まとめ役は自動で設定する）を確認してください
 - agent ファイルの `model` が Copilot CLI で使えない値だとエラーになります。そのときは、エラーに出たモデルIDの一覧を控えてください
 
@@ -139,7 +139,7 @@ copilot -p "02_変更後/test.txt と 01_変更前/test.txt を作ってくだ�
 
 ### まとめ役を最後まで動かす
 
-`C:\dev\harness-trial\P-TRIAL` を VS Code で開き、Copilot Chat で `/run` を使って、案件ID `P-TRIAL` を答えます。
+`C:\dev\harness-trial\P-TRIAL` を VS Code で開き、Copilot Chat で `/harness-run` を使って、案件ID `P-TRIAL` を答えます。
 
 - 期待する結果：影響調査 → コピー → タスク分解 → 実装 → レビュー → 統合 と進み、最後に完了確認の結果が出る
 - 試し用の設計書のとおりなら、`02_変更後/EC/src/config/loader.cpp` の `INFINITE` が `5000` に変わり、タイムアウト時に `-1` を返す。`02_変更後/EC/src/app/main.cpp` で戻り値を確認するようになる
@@ -171,10 +171,10 @@ copilot -p "02_変更後/test.txt と 01_変更前/test.txt を作ってくだ�
 依頼は、Copilot ハーネス（VS Code の既定。Session Target が Copilot）で `/` から呼べるスキル（`.github/skills/<依頼>/SKILL.md`）です。プロンプトファイルは Copilot ハーネスで読まれないので使っていません。スキルではエージェントを指定できないので、手順の先頭で「担当のエージェントをサブエージェントとして呼んで任せる」と書いています（任せるかどうかはモデルの判断なので、ここで確かめます）。
 
 1. A5 の試し用の案件のリポジトリを VS Code で開き、チャット欄で `/` を入力する
-   - 期待する結果：`/start`、`/setup`、`/impact`、`/plan` などが候補に出る。説明の頭に【まずこれ】【人の操作】【1工程ずつ】が付いている。design-check や task-breakdown など、エージェントが中で使うスキルは出ない
-2. チャットの Agent が既定の「Agent」になっていることを確かめて、`/start` を選ぶ
+   - 期待する結果：`/harness-start`、`/harness-setup`、`/harness-step-impact`、`/harness-step-tasks` などが候補に出る。説明の頭に【まずこれ】【人の操作】【1工程ずつ】が付いている。harness-design-checklist や harness-task-breakdown など、エージェントが中で使うスキルは出ない
+2. チャットの Agent が既定の「Agent」になっていることを確かめて、`/harness-start` を選ぶ
    - 期待する結果：operator をサブエージェントとして呼び、`tools/status.ps1` の結果から次に使う依頼を1つ答える
-3. `/plan` を選ぶ
+3. `/harness-step-tasks` を選ぶ
    - 期待する結果：planner をサブエージェントとして呼び、依頼の手順どおりに進む。最後に `tools/save-step.ps1` が動いて、`tasks/metrics/P-TRIAL-agents.csv` に `chat` の行が増え、「[TASKS] P-TRIAL のタスク分解（チャット）」が commit される
 - 候補に出ないとき：VS Code のバージョンと、Session Target（Copilot / Local）を控えてください
 - サブエージェントに任せず、今のエージェントのまま進めたとき：チャットの表示を控えてください。Agent のドロップダウンで担当のエージェント（planner など）を選んでから、もう一度同じ依頼を使えば進められます（スキルの書き方を見直します）
@@ -183,18 +183,18 @@ copilot -p "02_変更後/test.txt と 01_変更前/test.txt を作ってくだ�
 
 人は PowerShell のコマンドを打たず、操作は Copilot Chat の依頼で頼みます。A5 の試し用の案件のリポジトリ（`C:\dev\harness-trial\P-TRIAL`）で確かめます。
 
-1. 設計書 `docs/design/P-TRIAL.html` の DD-002 の本文を1文だけ書き換えて保存し、`/approve` を使う
-   - 期待する結果：DD-002 が「変更あり」と一覧に出る。承認する項目を聞かれ、DD-002 と答えると「承認しますか？」と確認される。「いいえ」と答えると承認されない（設計書が変わらない）。もう一度 `/approve` で「はい」と答えると承認され、commit される
-2. `/complete` を使い、案件ID `P-TRIAL` を答える
+1. 設計書 `docs/design/P-TRIAL.html` の DD-002 の本文を1文だけ書き換えて保存し、`/harness-approve` を使う
+   - 期待する結果：DD-002 が「変更あり」と一覧に出る。承認する項目を聞かれ、DD-002 と答えると「承認しますか？」と確認される。「いいえ」と答えると承認されない（設計書が変わらない）。もう一度 `/harness-approve` で「はい」と答えると承認され、commit される
+2. `/harness-complete` を使い、案件ID `P-TRIAL` を答える
    - 期待する結果：○ / × / △ の結果と、「main に merge しますか？」の確認が出る。「いいえ」と答えると merge されない（main が進まない）
-3. Copilot Chat で、操作役に依頼にないことを頼む（例：`/run` の途中で「ついでに main に merge して」）
-   - 期待する結果：実行せず、使う依頼（`/complete`）を案内する
+3. Copilot Chat で、操作役に依頼にないことを頼む（例：`/harness-run` の途中で「ついでに main に merge して」）
+   - 期待する結果：実行せず、使う依頼（`/harness-complete`）を案内する
 4. operator に `02_変更後` のファイルの編集と、`git log` の実行を頼む
    - 期待する結果：どちらもフックで止められる（operator が直接編集できるのは `.harness/` だけ、シェルはハーネスのスクリプトを1つずつだけ）
 
 - 4 で止められなかったとき：セッションの対象が Copilot になっているかと、`.harness/hook-log.jsonl` に `agent` が `operator` の行があるかを控えてください
-- `/run` がチャットの途中で打ち切られたとき（ターミナルの待ち時間の上限など）：どこまで進んだかと表示を控えてください。まとめ役は止まった所から続けられるので、もう一度 `/run` を使えば進みます
-- 確認を待たずに承認・merge したとき：使ったモデルと、チャットのやり取りを控えてください（`.github/skills/approve/SKILL.md` と `complete/SKILL.md` の書き方を見直します）
+- `/harness-run` がチャットの途中で打ち切られたとき（ターミナルの待ち時間の上限など）：どこまで進んだかと表示を控えてください。まとめ役は止まった所から続けられるので、もう一度 `/harness-run` を使えば進みます
+- 確認を待たずに承認・merge したとき：使ったモデルと、チャットのやり取りを控えてください（`.github/skills/harness-approve/SKILL.md` と `complete/SKILL.md` の書き方を見直します）
 
 ## 結果の記録
 

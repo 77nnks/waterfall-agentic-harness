@@ -1,19 +1,19 @@
 # tools
 
-ハーネスの裏で動くスクリプトです。**人は直接実行しません。** 人は VS Code の Copilot Chat で決まった依頼（`/start`、`/setup`、`/new-project`、`/approve`、`/run`、`/complete` など。スキル `.github/skills/<依頼>/`）を使い、操作役（`operator` エージェント）や各エージェントが、ここのスクリプトを決まった引数で実行します。下の表の「実行するもの」の「operator」は、人が依頼で頼んだときだけ実行するものです（承認と merge は、中身を見せて人の「はい」を待つ）。
+ハーネスの裏で動くスクリプトです。**人は直接実行しません。** 人は VS Code の Copilot Chat で決まった依頼（`/harness-start`、`/harness-setup`、`/harness-new-project`、`/harness-approve`、`/harness-run`、`/harness-complete` など。スキル `.github/skills/<依頼>/`）を使い、操作役（`operator` エージェント）や各エージェントが、ここのスクリプトを決まった引数で実行します。下の表の「実行するもの」の「operator」は、人が依頼で頼んだときだけ実行するものです（承認と merge は、中身を見せて人の「はい」を待つ）。
 
 | 人が使う依頼 | 裏で動くスクリプト |
 |---|---|
-| `/setup` | `doctor.ps1`、`setup-dialog.ps1`（入力画面。中で `add-system`・`init-shared-knowledge`・`install-hooks` と同じ保存をする） |
-| `/new-project` | `new-project-dialog.ps1`（入力画面。中で `new-project.ps1 -Dir -System -ReplaceSystems`） |
-| `/systems` | `add-system.ps1` |
-| `/approve` | `check-design.ps1`、`approve-design.ps1` |
-| `/run` | `run-project.ps1`（`-Retry`） |
-| `/integrate` | `integrate-tasks.ps1` |
-| `/complete` | `check-complete.ps1 -Report`（`-Merge`） |
-| `/apply-knowledge` | `apply-knowledge.ps1 -Commit`、`apply-team-profile.ps1` |
-| `/update-harness` | `install-harness.ps1 -Update` |
-| `/start` | `doctor.ps1`、`status.ps1`（見るだけ） |
+| `/harness-setup` | `doctor.ps1`、`setup-dialog.ps1`（入力画面。中で `add-system`・`init-shared-knowledge`・`install-hooks` と同じ保存をする） |
+| `/harness-new-project` | `new-project-dialog.ps1`（入力画面。中で `new-project.ps1 -Dir -System -ReplaceSystems`） |
+| `/harness-systems` | `add-system.ps1` |
+| `/harness-approve` | `check-design.ps1`、`approve-design.ps1` |
+| `/harness-run` | `run-project.ps1`（`-Retry`） |
+| `/harness-step-integrate` | `integrate-tasks.ps1` |
+| `/harness-complete` | `check-complete.ps1 -Report`（`-Merge`） |
+| `/harness-apply-knowledge` | `apply-knowledge.ps1 -Commit`、`apply-team-profile.ps1` |
+| `/harness-update` | `install-harness.ps1 -Update` |
+| `/harness-start` | `doctor.ps1`、`status.ps1`（見るだけ） |
 
 以下は、ハーネスを直す人向けの説明です。すべて PowerShell で、正式な実行環境は **PowerShell 7（`pwsh`）** です。すべて PowerShell で、正式な実行環境は **PowerShell 7（`pwsh`）** です。Windows 標準の PowerShell 5.1 でも動く書き方にしています（Git のフックは、PowerShell 7 がないPCでは 5.1 で動くため）。
 
@@ -55,8 +55,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 | `build-team-instructions.ps1` | チームの地図から `.github/instructions/team.instructions.md` を作る | まとめ役、new-project、apply-team-profile |
 | `lint/run-lint.ps1` | 独自Lintルールを実行する。`02_変更後` は `01_変更前` から変わった行だけを見る（`-Scope BeforeAfter` は案件全体） | implementer、フック |
 | `lint/check-source.ps1` | 02_変更後 のソースの文字コード・改行が 01_変更前 と変わっていないかを確認する | implementer（run-checks 経由）、完了確認 |
-| `new-project-dialog.ps1` | 案件を作る入力画面（Windows）。案件ID・名前・作る場所と、この案件の既存システム（名前・場所・言語）を入れて案件のリポジトリを作る。前回の作る場所と名前・言語を `projectDefaults` に覚える。`-ValuesFile` で画面を出さずに作る（終了コード 0 作った / 3 キャンセル / 2 画面を出せない / 1 作れなかった） | operator（`/new-project`） |
-| `setup-dialog.ps1` | 初期セットアップの入力画面（Windows）。汎用ナレッジと担当者をまとめて入れて保存する（既存システムは扱わない）。`-ValuesFile` で画面を出さずに保存（終了コード 0 保存 / 3 キャンセル / 2 画面を出せない） | operator（`/setup`） |
+| `new-project-dialog.ps1` | 案件を作る入力画面（Windows）。案件ID・名前・作る場所と、この案件の既存システム（名前・場所・言語）を入れて案件のリポジトリを作る。前回の作る場所と名前・言語を `projectDefaults` に覚える。`-ValuesFile` で画面を出さずに作る（終了コード 0 作った / 3 キャンセル / 2 画面を出せない / 1 作れなかった） | operator（`/harness-new-project`） |
+| `setup-dialog.ps1` | 初期セットアップの入力画面（Windows）。汎用ナレッジと担当者をまとめて入れて保存する（既存システムは扱わない）。`-ValuesFile` で画面を出さずに保存（終了コード 0 保存 / 3 キャンセル / 2 画面を出せない） | operator（`/harness-setup`） |
 | `lint/test-rules.ps1` | 独自Lintルールの検出テストを実行する（案件と汎用の両方） | operator、planner |
 | `hooks/pre-tool-use.ps1` | Copilotのフック：元のソース（既存システムと 01_変更前）の編集と、担当の範囲（タスクの修正するファイル、`-Agent` 付きでエージェントごとの編集範囲）の外の編集だけを止める | フック |
 | `hooks/post-tool-use.ps1` | Copilotのフック：編集したファイルをチェックし、修正を促す | フック |

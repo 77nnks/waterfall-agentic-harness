@@ -10,7 +10,7 @@
   - 詳細設計（DD-）に data-from があり、参照先の基本設計（BD-）が同じ案件の設計書に存在するか
   - 詳細設計から参照されていない基本設計（警告）
 
-  設計の承認では、人がこのチェックと点検（design-check Skill）の指摘を確認してから、
+  設計の承認では、人がこのチェックと点検（harness-design-checklist Skill）の指摘を確認してから、
   status を「承認済み」に書き換える。承認済みでない設計書を参照するタスクは、check-tasks.ps1 でエラーになる。
 
 .EXAMPLE
@@ -56,7 +56,7 @@ foreach ($s in $info.Sections) {
     $mine[$s.Id] = $s
     if (-not $s.Heading.StartsWith($s.Id)) { [void]$errors.Add("$p $($s.Id) の見出しが「$($s.Id) …」で始まっていません") }
     if ($s.ItemStatus -and @('作成中', '承認済み') -notcontains $s.ItemStatus) { [void]$errors.Add("$p $($s.Id) の data-status「$($s.ItemStatus)」は 作成中 / 承認済み のどちらかにしてください") }
-    if ($s.ItemStatus -eq '承認済み' -and -not $s.ApprovedHash) { [void]$warnings.Add("$($s.Id) は承認済みですが、承認したときの内容が記録されていません。/approve で承認し直すと、承認後の変更を見つけられます") }
+    if ($s.ItemStatus -eq '承認済み' -and -not $s.ApprovedHash) { [void]$warnings.Add("$($s.Id) は承認済みですが、承認したときの内容が記録されていません。/harness-approve で承認し直すと、承認後の変更を見つけられます") }
     if ($s.Approval -eq '変更あり') { [void]$warnings.Add("$($s.Id) は承認したあとで中身が変わっています。未承認として扱います（承認し直すまで、この項目のタスクは「要確認」）") }
 }
 $referenced = @{}

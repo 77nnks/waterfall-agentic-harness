@@ -3,7 +3,7 @@
   案件を作る入力画面（Windows）。案件ID・案件名・作る場所と、この案件でベースにする既存システム（名前・場所・言語）を
   1つの画面で入れ、tools/new-project.ps1 で案件のリポジトリを作る。
 .DESCRIPTION
-  人は Copilot Chat の /new-project で使う（operator がハーネスのリポジトリで実行する）。画面を閉じるまで待つ。
+  人は Copilot Chat の /harness-new-project で使う（operator がハーネスのリポジトリで実行する）。画面を閉じるまで待つ。
   既存システムの場所は案件ごとに違うので、案件を作るたびにここで指定する（初期セットアップでは扱わない）。
   前回の作る場所と、既存システムの名前・言語を覚えておき、次の画面に最初から入れる（場所は毎回選ぶ）。
   覚えておく場所は、ハーネスのリポジトリの .harness/config.json の projectDefaults。
@@ -84,7 +84,7 @@ function Invoke-NewProject {
     Push-Location $Root
     try { & $exe @a; $code = $LASTEXITCODE } finally { Pop-Location }
     if ($code -eq 0) { Save-Defaults $Values }
-    if ($specs.Count -eq 0) { Write-Output '注意: 既存システムを指定していません。案件のリポジトリで /systems を使って指定してください。' }
+    if ($specs.Count -eq 0) { Write-Output '注意: 既存システムを指定していません。案件のリポジトリで /harness-systems を使って指定してください。' }
     return $code
 }
 
@@ -191,7 +191,7 @@ $btOk.Add_Click({
     $errs = @(Test-Values $v)
     if ($errs.Count -gt 0) { [void][System.Windows.Forms.MessageBox]::Show($form, ($errs -join "`n"), '確認'); return }
     if (@($rows | Where-Object { $_.name -and $_.path }).Count -eq 0) {
-        $ans = [System.Windows.Forms.MessageBox]::Show($form, '既存システムを指定していません。このまま作りますか？（あとで /systems で指定できます）', '確認', 'YesNo')
+        $ans = [System.Windows.Forms.MessageBox]::Show($form, '既存システムを指定していません。このまま作りますか？（あとで /harness-systems で指定できます）', '確認', 'YesNo')
         if ($ans -ne 'Yes') { return }
     }
     $script:result = $v

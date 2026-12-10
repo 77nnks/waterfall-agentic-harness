@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'lib/Harness.psm1') -Force
 if (-not $Root) { $Root = Get-RepoRoot (Split-Path -Parent ([System.IO.Path]::GetFullPath($Path))) }
 $shared = Get-SharedKnowledgeDir $Root
-if (-not $shared) { Write-Output 'エラー: 汎用ナレッジが設定されていません（ハーネスのリポジトリで /setup）。'; exit 1 }
+if (-not $shared) { Write-Output 'エラー: 汎用ナレッジが設定されていません（ハーネスのリポジトリで /harness-setup）。'; exit 1 }
 if (-not (Test-Path -LiteralPath $Path)) { Write-Output "エラー: $Path がありません。"; exit 1 }
 $text = Read-Utf8File $Path
 $ext = [System.IO.Path]::GetExtension($Path).ToLowerInvariant()

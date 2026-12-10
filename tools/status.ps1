@@ -75,17 +75,17 @@ foreach ($f in $taskFiles) {
 
     # 次にすること
     $next = $null
-    $runText = "まとめ役を動かす（止まった所から続きを進める）：/run"
-    if ($approvedN -eq 0) { $next = "設計書（$dr）を書いて点検し（/design-review）、できた設計項目から承認する（設計の承認）：/approve" }
-    elseif ($changedIds.Count -gt 0) { $next = "承認後に変わった設計項目（$($changedIds -join ', ')）を確認し、/approve で承認し直す。そのあと /design-change（またはまとめ役）でタスクを見直す" }
-    elseif ($counts['要確認'] -gt 0) { $next = "要確認のタスクを見直す：/design-change（またはまとめ役：$runText）" }
-    elseif ($uninvestigated.Count -gt 0) { $next = "承認済みの設計項目（$($uninvestigated -join ', ')）の影響調査：/impact（またはまとめ役：$runText）" }
+    $runText = "まとめ役を動かす（止まった所から続きを進める）：/harness-run"
+    if ($approvedN -eq 0) { $next = "設計書（$dr）を書いて点検し（/harness-design-review）、できた設計項目から承認する（設計の承認）：/harness-approve" }
+    elseif ($changedIds.Count -gt 0) { $next = "承認後に変わった設計項目（$($changedIds -join ', ')）を確認し、/harness-approve で承認し直す。そのあと /harness-step-design-change（またはまとめ役）でタスクを見直す" }
+    elseif ($counts['要確認'] -gt 0) { $next = "要確認のタスクを見直す：/harness-step-design-change（またはまとめ役：$runText）" }
+    elseif ($uninvestigated.Count -gt 0) { $next = "承認済みの設計項目（$($uninvestigated -join ', ')）の影響調査：/harness-step-impact（またはまとめ役：$runText）" }
     elseif ($escalations.Count -gt 0) { $next = "エスカレーション票（tasks/escalations/）を確認し、分け直すか引き取る：$($escalations -join ', ')。直したら $runText" }
     elseif ($plan -ne 'チェックOK' -or $counts['未着手'] -gt 0 -or $counts['実装中'] -gt 0) { $next = $runText }
     elseif ($counts['保留'] -gt 0) { $next = "保留のタスクの扱いを決める（$($counts['保留']) 件）" }
     elseif ($itStatus -ne '作成済み' -or -not $itOk) { $next = "結合テスト項目（tasks/$pid_-it.md）を作り、status を「作成済み」にする（今：$itStatus）。$runText でも作られる" }
-    elseif ($pendingIds.Count -gt 0) { $next = "未承認の設計項目（$($pendingIds -join ', ')）を承認する：/approve。承認したら、その項目から続きを進める" }
-    else { $next = "完了確認を行い、main に merge する：/complete" }
+    elseif ($pendingIds.Count -gt 0) { $next = "未承認の設計項目（$($pendingIds -join ', ')）を承認する：/harness-approve。承認したら、その項目から続きを進める" }
+    else { $next = "完了確認を行い、main に merge する：/harness-complete" }
 
     $all += [pscustomobject]@{
         Project = $pid_; TasksFile = $rel
@@ -96,14 +96,14 @@ foreach ($f in $taskFiles) {
 }
 
 if ($AsJson) { ConvertTo-Json -InputObject @($all) -Depth 5; exit 0 }
-if ($all.Count -eq 0) { Write-Output '案件がありません。ハーネスのリポジトリの Copilot Chat で /new-project を使って始めてください。'; exit 0 }
+if ($all.Count -eq 0) { Write-Output '案件がありません。ハーネスのリポジトリの Copilot Chat で /harness-new-project を使って始めてください。'; exit 0 }
 $sysParts = @()
 foreach ($s in (Get-SystemList $Root)) { $sysParts += ("{0} = {1}{2}{3}" -f $s.Name, $s.Path, $(if ($s.Lang) { "（$($s.Lang)）" } else { '' }), $(if (Test-Path -LiteralPath $s.Path -PathType Container) { '' } else { '［フォルダなし］' })) }
 $sysText = $sysParts -join '、'
 foreach ($p in $all) {
     Write-Output "■ $($p.Project)（$($p.TasksFile)）"
     Write-Output ("  設計書：{0}　タスク定義：{1}" -f $p.Design, $p.Plan)
-    Write-Output ("  既存システム：{0}" -f $(if ($sysText) { $sysText } else { 'なし（/systems で指定する）' }))
+    Write-Output ("  既存システム：{0}" -f $(if ($sysText) { $sysText } else { 'なし（/harness-systems で指定する）' }))
     Write-Output ("  タスク：未着手 {0} / 実装中 {1} / 保留 {2} / 要確認 {3} / 完了 {4}" -f $p.Counts['未着手'], $p.Counts['実装中'], $p.Counts['保留'], $p.Counts['要確認'], $p.Counts['完了'])
     if ($p.ToIntegrate.Count -gt 0) { Write-Output ("  統合待ち（レビュー合格）：{0}" -f ($p.ToIntegrate -join ', ')) }
     if ($p.Returned.Count -gt 0) { Write-Output ("  差し戻し：{0}" -f ($p.Returned -join ', ')) }

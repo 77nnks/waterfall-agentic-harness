@@ -194,7 +194,7 @@ try {
     $r = Invoke-Script (Join-Path (Split-Path -Parent $here) 'tools/install-harness.ps1') @('-Target', $bare) -WorkDir (Split-Path -Parent $here)
     $r = Invoke-Script (Join-Path $bare 'tools/new-project.ps1') @('-Id', 'P-FRESH', '-Name', 'x') -WorkDir $bare
     $mainOk = $false; & git -C $bare show-ref --verify --quiet refs/heads/main; if ($LASTEXITCODE -eq 0) { $mainOk = $true }
-    $tracked = @(& git -C $bare ls-files -- tools/lib/Harness.psm1 .github/skills/run/SKILL.md)
+    $tracked = @(& git -C $bare ls-files -- tools/lib/Harness.psm1 .github/skills/harness-run/SKILL.md)
     Assert ($r.Code -eq 0 -and $mainOk -and $tracked.Count -eq 2 -and $r.Out -match '最初の commit') 'commit のないリポジトリでも、main にハーネスを commit してから統合ブランチを作る' ($r.Out + $r.Err)
     Assert ((Get-MainBranch $bare) -eq 'main') 'merge 先は main'
 
@@ -490,7 +490,7 @@ try {
     Assert ($r.Code -eq 1 -and $r.Out -match '完了確認：未完了' -and $r.Out -match 'T-003（保留）') '残っているタスクがあれば未完了' ($r.Out + $r.Err)
     $r = Invoke-Script (Join-Path $tools 'status.ps1') -WorkDir $work
     Assert ($r.Out -match 'P-SAMPLE' -and $r.Out -match 'タスク定義：チェックOK' -and $r.Out -match '次にすること') '状況と次にすることを表示する' $r.Out
-    Assert ($r.Out -match '次にすること：まとめ役.*/run' -and $r.Out -notmatch '\.ps1') '途中の案件の次にすることは、まとめ役の実行（チャットの依頼で示す）' $r.Out
+    Assert ($r.Out -match '次にすること：まとめ役.*/harness-run' -and $r.Out -notmatch '\.ps1') '途中の案件の次にすることは、まとめ役の実行（チャットの依頼で示す）' $r.Out
     # 状態だけを「完了」に書き換えても、統合した記録がなければ完了にならない
     Write-Utf8File (Join-Path $work 'tasks/reviews/T-003.md') "---`ntask: T-003`n判定: 合格`n---`n"
     Write-Utf8File (Join-Path $work 'tasks/reviews/T-004.md') "---`ntask: T-004`n判定: 合格`n---`n"
@@ -508,7 +508,7 @@ try {
     Invoke-Git $work add -A
     Invoke-Git $work commit -q -m '[TASKS] 残りを完了にする' --no-verify
     $r = Invoke-Script (Join-Path $tools 'status.ps1') @('-Project', 'P-SAMPLE') -WorkDir $work
-    Assert ($r.Out -match '次にすること：完了確認.*/complete') '全部終わったら、次にすることは完了確認（チャットの依頼で示す）' $r.Out
+    Assert ($r.Out -match '次にすること：完了確認.*/harness-complete') '全部終わったら、次にすることは完了確認（チャットの依頼で示す）' $r.Out
     # main への merge まで行う
     $r = Invoke-Script $cc @('-Path', 'tasks/P-SAMPLE.md', '-Report', '-Merge') -WorkDir $work
     Assert ($r.Code -eq 0 -and $r.Out -match '完了確認：完了') 'すべて満たせば完了' ($r.Out + $r.Err)
@@ -540,7 +540,7 @@ try {
     $installer = Join-Path $repo 'tools/install-harness.ps1'
     $r = Invoke-Script $installer @('-Target', $target) -WorkDir $repo
     Assert ($r.Code -eq 0) 'ハーネスを対象のリポジトリに入れられる' ($r.Out + $r.Err)
-    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/skills/impact/SKILL.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'templates/design-doc.html', 'templates/harness-config.json', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'docs/harness/user-guide.html', 'docs/harness/images/project-flow.svg', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
+    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/skills/harness-step-impact/SKILL.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'templates/design-doc.html', 'templates/harness-config.json', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'docs/harness/user-guide.html', 'docs/harness/images/project-flow.svg', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
     $missing = @($must | Where-Object { -not (Test-Path (Join-Path $target $_)) })
     Assert ($missing.Count -eq 0) '必要なファイルがコピーされる' ($missing -join ', ')
     Assert (-not (Test-Path (Join-Path $target 'samples')) -and -not (Test-Path (Join-Path $target 'tests'))) 'サンプルとテストはコピーしない'
@@ -549,16 +549,18 @@ try {
     Write-Utf8File (Join-Path $target '.github/copilot-instructions.md') "案件で書き換えた`n"
     $r = Invoke-Script $installer @('-Target', $target) -WorkDir $repo
     Assert ((Read-Utf8File (Join-Path $target 'AGENTS.md')) -match '書き換えた' -and $r.Out -match '残した') 'もう一度入れても、既にあるファイルは上書きしない' $r.Out
+    Write-Utf8File (Join-Path $target '.github/skills/run/SKILL.md') "---`nname: run`n---`nold`n"
     Write-Utf8File (Join-Path $target '.github/prompts/run.prompt.md') "old`n"
     Write-Utf8File (Join-Path $target '.github/prompts/next.prompt.md') "old`n"
     $r = Invoke-Script $installer @('-Target', $target, '-Update') -WorkDir $repo
     Assert ((Read-Utf8File (Join-Path $target 'AGENTS.md')) -notmatch '書き換えた') '-Update でハーネスのファイルを新しい版にする' $r.Out
-    Assert (-not (Test-Path (Join-Path $target '.github/prompts')) -and (Test-Path (Join-Path $target '.github/skills/run/SKILL.md'))) '-Update で以前の版の依頼（プロンプトファイル）を片付け、スキルにする' $r.Out
+    Assert (-not (Test-Path (Join-Path $target '.github/skills/run')) -and $r.Out -match '/run（今は /harness-run）') '-Update で、名前を変える前のスキルを片付ける（同じ依頼が2つ出ない）' $r.Out
+    Assert (-not (Test-Path (Join-Path $target '.github/prompts')) -and (Test-Path (Join-Path $target '.github/skills/harness-run/SKILL.md'))) '-Update で以前の版の依頼（プロンプトファイル）を片付け、スキルにする' $r.Out
     Assert ((Read-Utf8File (Join-Path $target '.github/copilot-instructions.md')) -match '案件で書き換えた' -and -not (Test-Path (Join-Path $target 'lint/change-marker.json')) -and -not (Test-Path (Join-Path $target 'tools/set-author.ps1'))) '-Update でも案件で書き換えるファイルは残す（修正コメントの書式ファイルと担当者の設定は入らない）'
     Assert (-not (Test-Path (Join-Path $target 'lint/static-analysis.json')) -and -not (Test-Path (Join-Path $target 'tools/lint/run-static-analysis.ps1'))) '静的解析の仕組みは入らない'
     Assert (-not (Test-Path (Join-Path $target 'tools/build.ps1'))) 'ビルドの仕組みは入らない'
     $r = Invoke-Script (Join-Path $target 'tools/doctor.ps1') -WorkDir $target
-    Assert ($r.Code -eq 0 -and $r.Out -match '(?s)Git のフック.*/setup') '導入直後の診断で、フックを有効にするよう示す（チャットの依頼で。止めない）' $r.Out
+    Assert ($r.Code -eq 0 -and $r.Out -match '(?s)Git のフック.*/harness-setup') '導入直後の診断で、フックを有効にするよう示す（チャットの依頼で。止めない）' $r.Out
     Invoke-Script (Join-Path $target 'tools/install-hooks.ps1') -WorkDir $target | Out-Null
     $r = Invoke-Script (Join-Path $target 'tools/doctor.ps1') -WorkDir $target
     Assert ($r.Out -match '\[OK\] Git のフック') 'フックを有効にすると診断が OK になる' $r.Out
@@ -866,6 +868,8 @@ try {
     Assert ($bad.Count -eq 0 -and $steps.Count -ge 20 -and -not (Test-Path (Join-Path $pr '.github/prompts'))) 'すべての依頼がスキルで、あるエージェントが指定されている（プロンプトファイルはない）' (($bad | ForEach-Object Name) -join ', ')
     $nameBad = @(Get-ChildItem (Join-Path $pr '.github/skills') -Directory | Where-Object { (Read-Frontmatter (Read-Utf8File (Join-Path $_.FullName 'SKILL.md'))).Meta['name'] -ne $_.Name })
     $hidden = @(Get-ChildItem (Join-Path $pr '.github/skills') -Directory | Where-Object { $t = Read-Utf8File (Join-Path $_.FullName 'SKILL.md'); $t -notmatch '(?m)^disable-model-invocation:\s*true' -and $t -notmatch '(?m)^user-invocable:\s*false' })
+    $noPrefix = @(Get-ChildItem (Join-Path $pr '.github/skills') -Directory | Where-Object { $_.Name -notlike 'harness-*' })
+    Assert ($noPrefix.Count -eq 0) 'スキルの名前は harness- で始まる（このハーネスのものだと分かる）' (($noPrefix | ForEach-Object Name) -join ', ')
     Assert ($nameBad.Count -eq 0 -and $hidden.Count -eq 0) 'スキルの name はフォルダ名と同じ。エージェントが中で使うスキルは / の候補に出さない' ((@($nameBad) + @($hidden) | ForEach-Object Name) -join ', ')
     # Copilot ハーネスが読む項目だけを書く（読まない項目があると、読み込みに失敗するおそれがある）
     $okKeys = @('name', 'description', 'argument-hint', 'user-invocable', 'disable-model-invocation', 'context')
@@ -875,22 +879,22 @@ try {
     Assert ($badKeys.Count -eq 0 -and $hookBad.Count -eq 0) 'スキルは決まった項目だけ。エージェントごとのフックは Copilot の形（bash / powershell）' (($badKeys + @($hookBad | ForEach-Object Name)) -join ', ')
     # 人とのやり取りはメインのエージェント、スクリプトの実行は operator（サブエージェントの質問は人に届かない）
     $roleBad = @()
-    foreach ($o in @('start', 'setup', 'systems', 'new-project', 'approve', 'run', 'integrate', 'complete', 'apply-knowledge', 'update-harness')) {
+    foreach ($o in @('harness-start', 'harness-setup', 'harness-systems', 'harness-new-project', 'harness-approve', 'harness-run', 'harness-step-integrate', 'harness-complete', 'harness-apply-knowledge', 'harness-update')) {
         $t = Read-Utf8File (Join-Path $pr ".github/skills/$o/SKILL.md")
         if ($t -notmatch '【メイン】' -or $t -notmatch '【operator】' -or $t -notmatch 'operator は人に質問せず') { $roleBad += $o }
     }
-    foreach ($o in @('impact', 'plan', 'it', 'design-change', 'wave', 'implement', 'review', 'design-review', 'knowledge', 'team-map')) {
+    foreach ($o in @('harness-step-impact', 'harness-step-tasks', 'harness-step-test-items', 'harness-step-design-change', 'harness-step-worktrees', 'harness-step-implement', 'harness-step-review', 'harness-design-review', 'harness-knowledge', 'harness-team-map')) {
         if ((Read-Utf8File (Join-Path $pr ".github/skills/$o/SKILL.md")) -notmatch '任されたエージェントは人に質問しません') { $roleBad += $o }
     }
-    foreach ($o in @('approve', 'complete')) {
+    foreach ($o in @('harness-approve', 'harness-complete')) {
         $t = Read-Utf8File (Join-Path $pr ".github/skills/$o/SKILL.md")
         if ($t -notmatch '【メイン】[^\n]*しますか？」と聞く') { $roleBad += "$o（確認）" }
     }
     Assert ($roleBad.Count -eq 0) '人に聞くことと「はい」の確認はメインのエージェントが行い、任されたエージェントは人に質問しない' ($roleBad -join ', ')
-    $st = Read-Utf8File (Join-Path $pr '.github/skills/start/SKILL.md')
-    Assert ($st -match '【まずこれ】' -and $st -match 'サブエージェント') '/start が入口で、担当のエージェントに任せる'
+    $st = Read-Utf8File (Join-Path $pr '.github/skills/harness-start/SKILL.md')
+    Assert ($st -match '【まずこれ】' -and $st -match 'サブエージェント') '/harness-start が入口で、担当のエージェントに任せる'
     # 人の操作はチャットの依頼から（PowerShell のコマンドを打たない）
-    $ops = @('start', 'setup', 'systems', 'new-project', 'approve', 'run', 'integrate', 'complete', 'apply-knowledge', 'update-harness')
+    $ops = @('harness-start', 'harness-setup', 'harness-systems', 'harness-new-project', 'harness-approve', 'harness-run', 'harness-step-integrate', 'harness-complete', 'harness-apply-knowledge', 'harness-update')
     $missing = @(); $badRef = @()
     foreach ($o in $ops) {
         $f = Join-Path $pr ".github/skills/$o/SKILL.md"
@@ -981,11 +985,11 @@ try {
     $bad = @()
     foreach ($c in @(@('tools/approve-design.ps1', '-Path', 'docs/design/P-DIR.html', '-All'), @('tools/integrate-tasks.ps1', '-Path', 'tasks/P-DIR.md'), @('tools/check-complete.ps1', '-Path', 'tasks/P-DIR.md', '-Merge'))) {
         $x = Invoke-Script (Join-Path $pr $c[0]) @($c | Select-Object -Skip 1) -WorkDir $pr
-        if (-not ($x.Code -eq 1 -and $x.Out -match 'まとめ役（/run）が動いています')) { $bad += "$($c[0]): $($x.Out)" }
+        if (-not ($x.Code -eq 1 -and $x.Out -match 'まとめ役（/harness-run）が動いています')) { $bad += "$($c[0]): $($x.Out)" }
     }
     Assert ($bad.Count -eq 0) 'まとめ役の実行中は、人の依頼の承認・統合・merge を重ねない' ($bad -join ' / ')
     $x = Invoke-Script (Join-Path $pr 'tools/check-complete.ps1') @('-Path', 'tasks/P-DIR.md') -WorkDir $pr
-    Assert ($x.Out -notmatch 'まとめ役（/run）が動いています') 'まとめ役の実行中でも、完了確認の表示だけはできる' $x.Out
+    Assert ($x.Out -notmatch 'まとめ役（/harness-run）が動いています') 'まとめ役の実行中でも、完了確認の表示だけはできる' $x.Out
     Write-Utf8File (Join-Path $pr '.harness/run-project.lock') (([pscustomobject]@{ pid = 999999; started = 'x'; time = 'test' }) | ConvertTo-Json)
     Assert ($null -eq (Get-OrchestratorLock $pr)) '終わったまとめ役の印は無視する'
     Remove-Item (Join-Path $pr '.harness/run-project.lock')

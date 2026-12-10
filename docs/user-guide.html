@@ -46,7 +46,7 @@ nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--hum);outline:no
     <li class="h"><b>ゲート1：設計の承認</b><span>できた設計項目から承認する。承認済みの項目から先に進める</span></li>
     <li class="h"><b>ゲート2：完了確認</b><span>状況と注意を見て、人の判断で main に merge</span></li>
     <li><b>その間は止めない</b><span>注意を出しながら、まとめ役かチャットの決まった依頼で進む</span></li>
-    <li><b>コマンドは打たない</b><span>操作は Copilot Chat の依頼（/setup、/approve など）で頼む</span></li>
+    <li><b>コマンドは打たない</b><span>操作は Copilot Chat の依頼（/harness-setup、/harness-approve など）で頼む</span></li>
   </ul>
   <nav class="scroll" aria-label="章">
     <a href="#setup">新しい環境への導入</a><a href="#flow">1案件の流れ</a><a href="#stop">注意・保留が出たとき</a><a href="#commands">依頼の早見表</a><a href="#asks">1工程ずつ進めるとき</a>
@@ -66,21 +66,21 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
 </style>
 <section class="band" id="setup"><div class="wrap">
   <h2>新しい環境への導入</h2>
-  <p>新しいPCでは、ハーネスのリポジトリを手元に置き、Copilot Chat の <code>/setup</code> で PCごとの設定を1回だけ行います。人は PowerShell のコマンドを打ちません。依頼を受けた操作役（operator）が、裏で決まったスクリプトを実行します。</p>
-  <p class="note"><b>覚えるのは /start だけです。</b>Copilot Chat（Session Target は既定の Copilot、Agent は既定の Agent のまま）で <code>/start</code> を使うと、今の状態を見て次に使う依頼を1つ案内します。<code>/</code> の候補の説明の頭に【まずこれ】【人の操作】【1工程ずつ】が付いています。スキルを人が選ぶ必要はありません。依頼を使うと担当のエージェントに任され、そのエージェントが必要なスキルを自分で使います。</p>
-  <figure><img src="images/setup.svg" alt="新しい環境への導入の手順図：前提のツール、ハーネスの取得、VS Code で開いて /setup、/setup が聞くこと、モデルID、診断の結果、案件ごとの /new-project"><figcaption>マゼンタの枠が人の作業、白い枠が以前の環境から持ち込むときの作業です。</figcaption></figure>
+  <p>新しいPCでは、ハーネスのリポジトリを手元に置き、Copilot Chat の <code>/harness-setup</code> で PCごとの設定を1回だけ行います。人は PowerShell のコマンドを打ちません。依頼を受けた操作役（operator）が、裏で決まったスクリプトを実行します。</p>
+  <p class="note"><b>覚えるのは /harness-start だけです。</b>Copilot Chat（Session Target は既定の Copilot、Agent は既定の Agent のまま）で <code>/harness-start</code> を使うと、今の状態を見て次に使う依頼を1つ案内します。<code>/</code> の候補の説明の頭に【まずこれ】【人の操作】【1工程ずつ】が付いています。スキルを人が選ぶ必要はありません。依頼を使うと担当のエージェントに任され、そのエージェントが必要なスキルを自分で使います。</p>
+  <figure><img src="images/setup.svg" alt="新しい環境への導入の手順図：前提のツール、ハーネスの取得、VS Code で開いて /harness-setup、/harness-setup が聞くこと、モデルID、診断の結果、案件ごとの /harness-new-project"><figcaption>マゼンタの枠が人の作業、白い枠が以前の環境から持ち込むときの作業です。</figcaption></figure>
 
   <h3>1. 前提のツール</h3>
   <p>Git for Windows、VS Code（GitHub Copilot）、PowerShell 7（<code>pwsh</code>）。まとめ役を使うなら Copilot CLI。静的解析（cppcheck など）とビルドはハーネスでは行わないので、入っていなくても進められます。リポジトリはローカルだけで管理できます（リモートは使いません）。</p>
-  <p class="note">まとめ役を使うときは、Copilot CLI に案件のリポジトリを置くフォルダごと（例：<code>C:\dev\projects</code>）信頼させます。そのフォルダでターミナルを開いて <code>copilot</code> を起動し、「このフォルダを記憶する」を選びます。タスクの worktree がリポジトリの隣にできるためです。<code>/setup</code> の診断で確かめられます。</p>
+  <p class="note">まとめ役を使うときは、Copilot CLI に案件のリポジトリを置くフォルダごと（例：<code>C:\dev\projects</code>）信頼させます。そのフォルダでターミナルを開いて <code>copilot</code> を起動し、「このフォルダを記憶する」を選びます。タスクの worktree がリポジトリの隣にできるためです。<code>/harness-setup</code> の診断で確かめられます。</p>
 
   <h3>2. ハーネスを手元に置く</h3>
   <p>GitHub に届く環境なら clone します（VS Code の「リポジトリのクローン」でもかまいません）。届かない環境では、届くPCで ZIP をダウンロードして持ち込み、展開してから <code>git init</code> と最初の commit をします。</p>
   <div class="cmd"><pre>git clone https://github.com/77nnks/waterfall-agentic-harness.git C:\dev\waterfall-agentic-harness</pre></div>
 
-  <h3>3. VS Code で開き、Copilot Chat で /setup</h3>
-  <p>ハーネスのリポジトリを VS Code で開き（「信頼する」を選ぶ）、Copilot Chat で <code>/setup</code> を使います。Windows の入力画面が開くので、次のことを入れて「保存する」を押します。今の設定が最初から入っていて、フォルダは「参照…」で選べます。既存システムの場所は案件ごとに違うので、ここではなく案件を作るとき（<code>/new-project</code>）に指定します。最後に環境を診断し、足りないものと直し方がチャットに出ます。何があっても止めません。入力画面を出せない環境では、チャットで聞かれます。</p>
-  <div class="cmd"><pre>/setup</pre></div>
+  <h3>3. VS Code で開き、Copilot Chat で /harness-setup</h3>
+  <p>ハーネスのリポジトリを VS Code で開き（「信頼する」を選ぶ）、Copilot Chat で <code>/harness-setup</code> を使います。Windows の入力画面が開くので、次のことを入れて「保存する」を押します。今の設定が最初から入っていて、フォルダは「参照…」で選べます。既存システムの場所は案件ごとに違うので、ここではなく案件を作るとき（<code>/harness-new-project</code>）に指定します。最後に環境を診断し、足りないものと直し方がチャットに出ます。何があっても止めません。入力画面を出せない環境では、チャットで聞かれます。</p>
+  <div class="cmd"><pre>/harness-setup</pre></div>
   <ol class="steps">
     <li><b>汎用ナレッジの置き場所</b>：案件をまたいで引き継ぐ指摘の置き場所（任意。なければ作る）</li>
   </ol>
@@ -88,8 +88,8 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
 
   <h3>以前の環境から持ち込むもの</h3>
   <ul>
-    <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、<code>/setup</code> の入力画面でその場所を入れます</li>
-    <li><b>進行中の案件のリポジトリ</b>：ハーネスのリポジトリで <code>/update-harness</code> を使い、新しい版にします。案件で書き換えた設定（<code>.github/copilot-instructions.md</code> など）は残ります</li>
+    <li><b>汎用ナレッジ</b>：フォルダを <code>.git</code> ごとコピーし、<code>/harness-setup</code> の入力画面でその場所を入れます</li>
+    <li><b>進行中の案件のリポジトリ</b>：ハーネスのリポジトリで <code>/harness-update</code> を使い、新しい版にします。案件で書き換えた設定（<code>.github/copilot-instructions.md</code> など）は残ります</li>
   </ul>
   <p class="note">以前の版（チェックで止める作り）は、ブランチ <code>archive/v1-full</code> に残しています。</p>
 </div></section>
@@ -97,10 +97,10 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
 <section class="band" id="flow" style="background:var(--sea)"><div class="wrap">
   <h2>1案件の流れ</h2>
   <p>人が止めて判断するのは2つのゲートだけです。まとめ役が動いている間は、保留が出たときだけ手を入れます。どの操作も Copilot Chat の依頼で頼みます。</p>
-  <figure><img src="images/project-flow.svg" alt="1案件の流れ：/new-project で案件のリポジトリを作る、設計書を書く、ゲート1 /approve で設計の承認、/run でまとめ役、自動で影響調査からコピー・タスク分解・実装・レビュー・統合、ゲート2 /complete で完了確認、後でナレッジの判定"><figcaption>水色の点線の中は、まとめ役が自動で進めます。</figcaption></figure>
+  <figure><img src="images/project-flow.svg" alt="1案件の流れ：/harness-new-project で案件のリポジトリを作る、設計書を書く、ゲート1 /harness-approve で設計の承認、/harness-run でまとめ役、自動で影響調査からコピー・タスク分解・実装・レビュー・統合、ゲート2 /harness-complete で完了確認、後でナレッジの判定"><figcaption>水色の点線の中は、まとめ役が自動で進めます。</figcaption></figure>
 
   <h3>① 案件のリポジトリを作る（ハーネスのリポジトリの Copilot Chat で）</h3>
-  <div class="cmd"><pre>/new-project</pre></div>
+  <div class="cmd"><pre>/harness-new-project</pre></div>
   <p>入力画面が開くので、次を入れて「案件を作る」を押します。前回の作る場所と、システムの名前・言語は最初から入っているので、ふつうは案件ID・案件名と各システムの場所を選ぶだけです。入力画面を出せない環境では、チャットで聞かれます。</p>
   <ul>
     <li><b>案件ID・案件名</b>：例：P-2026-07、設定読み込みの改修</li>
@@ -108,37 +108,37 @@ ol.steps{padding-left:1.4em}ol.steps li{margin-bottom:.4em}
     <li><b>既存システム</b>：この案件でベースにするシステムごとに、名前（EC、UI など）、ソースの場所（「参照…」で選ぶ）、言語（<code>cpp</code> / <code>c</code> / <code>csharp</code> / <code>other</code>）。EC と UI のように、場所も言語も違うものを並べられます</li>
   </ul>
   <p>この案件の既存システムの場所は案件のリポジトリの設定に入り、ほかの案件には影響しません。</p>
-  <p>できた <code>C:\dev\projects\P-2026-07</code> を VS Code で開きます。以降はこのフォルダの Copilot Chat で進めます。案件の途中で既存システムの場所を変えるときは <code>/systems</code> を使います。</p>
+  <p>できた <code>C:\dev\projects\P-2026-07</code> を VS Code で開きます。以降はこのフォルダの Copilot Chat で進めます。案件の途中で既存システムの場所を変えるときは <code>/harness-systems</code> を使います。</p>
 
   <h3>② 設計書を書き、承認する（ゲート1）</h3>
-  <p><code>docs/design/P-2026-07.html</code> を書き、<code>/design-review</code> で点検を頼みます。指摘に対応したら <code>/approve</code> を使います。設計項目ごとの状態が一覧で出るので、承認する項目（例：DD-001,DD-002、または「全部」）を答え、確認に「はい」と答えます。承認したときの内容が設計書に残り、commit されます。</p>
-  <div class="cmd"><pre>/design-review
-/approve</pre></div>
-  <p>仕様が出そろう前でも、承認済みの項目から影響調査・タスク分解・実装に進めます。残りの項目は、承認してからもう一度 <code>/run</code> を使うと追加で進みます。</p>
-  <p class="note">承認したあとで設計項目を直すと、その項目のタスクは「要確認」になって止まります。確かめて <code>/approve</code> で承認し直してから <code>/run</code> を使う（1工程ずつなら <code>/design-change</code>）と、planner がタスクを見直します。</p>
+  <p><code>docs/design/P-2026-07.html</code> を書き、<code>/harness-design-review</code> で点検を頼みます。指摘に対応したら <code>/harness-approve</code> を使います。設計項目ごとの状態が一覧で出るので、承認する項目（例：DD-001,DD-002、または「全部」）を答え、確認に「はい」と答えます。承認したときの内容が設計書に残り、commit されます。</p>
+  <div class="cmd"><pre>/harness-design-review
+/harness-approve</pre></div>
+  <p>仕様が出そろう前でも、承認済みの項目から影響調査・タスク分解・実装に進めます。残りの項目は、承認してからもう一度 <code>/harness-run</code> を使うと追加で進みます。</p>
+  <p class="note">承認したあとで設計項目を直すと、その項目のタスクは「要確認」になって止まります。確かめて <code>/harness-approve</code> で承認し直してから <code>/harness-run</code> を使う（1工程ずつなら <code>/harness-step-design-change</code>）と、planner がタスクを見直します。</p>
 
   <h3>③ まとめ役を動かす</h3>
-  <div class="cmd"><pre>/run</pre></div>
-  <p>チェックの注意では止まらず、最後まで進みます。時間がかかるので、操作役が終わるまで待ち、タスクの内訳と完了確認の結果、人がすることをまとめて返します。設計項目を追加で承認したときや、保留のタスクを直したときは、もう一度 <code>/run</code> を使うと続きから進みます。</p>
+  <div class="cmd"><pre>/harness-run</pre></div>
+  <p>チェックの注意では止まらず、最後まで進みます。時間がかかるので、操作役が終わるまで待ち、タスクの内訳と完了確認の結果、人がすることをまとめて返します。設計項目を追加で承認したときや、保留のタスクを直したときは、もう一度 <code>/harness-run</code> を使うと続きから進みます。</p>
 
   <h3>④ 完了確認（ゲート2）</h3>
-  <div class="cmd"><pre>/complete</pre></div>
+  <div class="cmd"><pre>/harness-complete</pre></div>
   <p>○（満たしている）、×（未完了）、△（参考）が返ります。見て判断し、「main に merge しますか？」に「はい」と答えると、未完了の項目があっても人の判断として main に merge し、影響調査の記録を汎用ナレッジに残します。結果は <code>tasks/P-2026-07-complete.md</code> に残ります。</p>
 
   <h3>⑤ 後でまとめて（作業は止めない）</h3>
   <ol class="steps">
-    <li>案件MD <code>knowledge/projects/P-2026-07.md</code> に指摘を書き、<code>/knowledge</code> で取り込みの提案を頼む</li>
+    <li>案件MD <code>knowledge/projects/P-2026-07.md</code> に指摘を書き、<code>/harness-knowledge</code> で取り込みの提案を頼む</li>
     <li><code>knowledge/inbox/KP-xxxx.md</code> の候補ごとに、判定（承認 / 修正承認 / 却下）とコメントを書く</li>
-    <li><code>/apply-knowledge</code> で反映する（承認した指摘は汎用ナレッジの G-xxxx になり、次の案件で使われる）</li>
+    <li><code>/harness-apply-knowledge</code> で反映する（承認した指摘は汎用ナレッジの G-xxxx になり、次の案件で使われる）</li>
   </ol>
-  <p>案件がいくつか終わるたびに、<code>/team-map</code> でチームの地図（担当範囲と機能の索引）を下書きさせ、確かめてから <code>/apply-knowledge</code> で反映します。範囲を狭める変更は見落としにつながるので、特に確かめます。</p>
+  <p>案件がいくつか終わるたびに、<code>/harness-team-map</code> でチームの地図（担当範囲と機能の索引）を下書きさせ、確かめてから <code>/harness-apply-knowledge</code> で反映します。範囲を狭める変更は見落としにつながるので、特に確かめます。</p>
 </div></section>
 
 <section class="band" id="stop"><div class="wrap">
   <h2>注意・保留が出たとき</h2>
   <p>注意は返ってくるだけで、作業は止まりません。気になるものだけ直します。止まるのは、フックが元のソースや範囲外の編集を止めたときと、レビューで直らないタスクが保留になったときだけです。</p>
-  <figure><img src="images/intervene.svg" alt="注意・保留が出たときの対応：注意、保留、完了確認の×、mergeの競合、設計項目の変更、フックに止められた、のそれぞれについて、人がすることと続け方"><figcaption>迷ったら <code>/start</code> が、次に使う依頼を返します。</figcaption></figure>
-  <p>保留のタスクを直したら、<code>/run</code> で「T-003 を続きから」と伝えると、レビューから再開します。</p>
+  <figure><img src="images/intervene.svg" alt="注意・保留が出たときの対応：注意、保留、完了確認の×、mergeの競合、設計項目の変更、フックに止められた、のそれぞれについて、人がすることと続け方"><figcaption>迷ったら <code>/harness-start</code> が、次に使う依頼を返します。</figcaption></figure>
+  <p>保留のタスクを直したら、<code>/harness-run</code> で「T-003 を続きから」と伝えると、レビューから再開します。</p>
 </div></section>
 
 <style>
@@ -176,32 +176,32 @@ tr.g td:first-child{border-left:4px solid var(--hum)}
 <script>
 {
 const rows = [
-  ['PCごとに1回', '/setup（ハーネスのリポジトリ）', '入力画面で、汎用ナレッジの置き場所を入れる。Git のフックを有効にし、環境の診断も行う'],
-  ['案件の開始', '/new-project（ハーネスのリポジトリ）', '入力画面で、案件ID・名前・作る場所と、この案件の EC・UI の場所を入れる。案件のリポジトリとひな形ができる'],
-  ['案件の途中で', '/systems（案件のリポジトリ）', '既存システムの場所を確かめる・変える'],
-  ['設計', '/design-review', '設計書の書き方のチェックと点検'],
-  ['設計の承認', '/approve', '承認する項目を選び、「はい」で承認する', true],
-  ['設計の承認の後', '/run', 'まとめ役：承認済みの項目の影響調査から統合まで'],
-  ['保留が出たら', '/run（「T-003 を続きから」）', '直したタスクをレビューから再開する'],
-  ['いつでも（まずこれ）', '/start（どこでも）', '今の状態を見て、次に使う依頼を1つ案内する'],
-  ['完了確認', '/complete', '結果を見て、「はい」で main に merge する', true],
-  ['案件の後', '/knowledge → /apply-knowledge', 'ナレッジの提案を作り、判定を書いて反映する'],
-  ['案件がいくつか終わったら', '/team-map → /apply-knowledge', 'チームの地図を下書きし、確かめて反映する'],
-  ['ハーネスの更新', '/update-harness（ハーネスのリポジトリ）', '案件のリポジトリのハーネスを新しい版にする'],
+  ['PCごとに1回', '/harness-setup（ハーネスのリポジトリ）', '入力画面で、汎用ナレッジの置き場所を入れる。Git のフックを有効にし、環境の診断も行う'],
+  ['案件の開始', '/harness-new-project（ハーネスのリポジトリ）', '入力画面で、案件ID・名前・作る場所と、この案件の EC・UI の場所を入れる。案件のリポジトリとひな形ができる'],
+  ['案件の途中で', '/harness-systems（案件のリポジトリ）', '既存システムの場所を確かめる・変える'],
+  ['設計', '/harness-design-review', '設計書の書き方のチェックと点検'],
+  ['設計の承認', '/harness-approve', '承認する項目を選び、「はい」で承認する', true],
+  ['設計の承認の後', '/harness-run', 'まとめ役：承認済みの項目の影響調査から統合まで'],
+  ['保留が出たら', '/harness-run（「T-003 を続きから」）', '直したタスクをレビューから再開する'],
+  ['いつでも（まずこれ）', '/harness-start（どこでも）', '今の状態を見て、次に使う依頼を1つ案内する'],
+  ['完了確認', '/harness-complete', '結果を見て、「はい」で main に merge する', true],
+  ['案件の後', '/harness-knowledge → /harness-apply-knowledge', 'ナレッジの提案を作り、判定を書いて反映する'],
+  ['案件がいくつか終わったら', '/harness-team-map → /harness-apply-knowledge', 'チームの地図を下書きし、確かめて反映する'],
+  ['ハーネスの更新', '/harness-update（ハーネスのリポジトリ）', '案件のリポジトリのハーネスを新しい版にする'],
 ];
 const asks = [
-  ['/design-review', '案件のリポジトリ', '設計書の点検（承認の前）'],
-  ['/impact', '案件のリポジトリ', '承認済みの設計項目の影響調査と、01_変更前・02_変更後 へのコピー'],
-  ['/plan', '案件のリポジトリ', 'タスク分解'],
-  ['/it', '案件のリポジトリ', '結合テスト項目（設計書から観点ごとに作る。設計書にない振る舞いは「要確認」としてまとめて聞かれる）'],
-  ['/wave', '案件のリポジトリ', '実行できるタスクの worktree を作る'],
-  ['/implement', '各タスクの worktree', '1タスクの実装（差し戻しの修正も同じ）'],
-  ['/review', '案件のリポジトリ', 'レビューと判定'],
-  ['/integrate', '案件のリポジトリ', '合格したタスクを統合する。残りがあれば /wave に戻る'],
-  ['/design-change', '案件のリポジトリ', '設計の変更で「要確認」になったタスクの見直し'],
-  ['/start', 'どこでも', '状況と、次に使う依頼'],
-  ['/knowledge', '案件のリポジトリ', 'ナレッジの取り込みの提案（案件の後）'],
-  ['/team-map', '案件のリポジトリ', 'チームの地図の下書き'],
+  ['/harness-design-review', '案件のリポジトリ', '設計書の点検（承認の前）'],
+  ['/harness-step-impact', '案件のリポジトリ', '承認済みの設計項目の影響調査と、01_変更前・02_変更後 へのコピー'],
+  ['/harness-step-tasks', '案件のリポジトリ', 'タスク分解'],
+  ['/harness-step-test-items', '案件のリポジトリ', '結合テスト項目（設計書から観点ごとに作る。設計書にない振る舞いは「要確認」としてまとめて聞かれる）'],
+  ['/harness-step-worktrees', '案件のリポジトリ', '実行できるタスクの worktree を作る'],
+  ['/harness-step-implement', '各タスクの worktree', '1タスクの実装（差し戻しの修正も同じ）'],
+  ['/harness-step-review', '案件のリポジトリ', 'レビューと判定'],
+  ['/harness-step-integrate', '案件のリポジトリ', '合格したタスクを統合する。残りがあれば /harness-step-worktrees に戻る'],
+  ['/harness-step-design-change', '案件のリポジトリ', '設計の変更で「要確認」になったタスクの見直し'],
+  ['/harness-start', 'どこでも', '状況と、次に使う依頼'],
+  ['/harness-knowledge', '案件のリポジトリ', 'ナレッジの取り込みの提案（案件の後）'],
+  ['/harness-team-map', '案件のリポジトリ', 'チームの地図の下書き'],
 ];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 document.getElementById('rows').innerHTML = rows.map(r =>

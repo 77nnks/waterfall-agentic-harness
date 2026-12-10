@@ -28,30 +28,30 @@ $gv = (& git --version 2>$null)
 if ($gv) { Add-Result 'Git' 'OK' "$gv" } else { Add-Result 'Git' 'NG' '見つかりません' 'Git for Windows を入れてください' }
 & git -C $Root rev-parse --is-inside-work-tree 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) { Add-Result 'リポジトリ' 'NG' "$Root は Git リポジトリではありません" '対象のリポジトリで実行してください' }
-elseif (-not (Test-HasCommit $Root)) { Add-Result 'Git の履歴' '注意' 'commit がまだありません（git init しただけ）' '案件を作るとき（/new-project）に、最初の commit を自動で作ります' }
+elseif (-not (Test-HasCommit $Root)) { Add-Result 'Git の履歴' '注意' 'commit がまだありません（git init しただけ）' '案件を作るとき（/harness-new-project）に、最初の commit を自動で作ります' }
 else {
     $untracked = @(& git -C $Root ls-files --others --exclude-standard -- tools .github .githooks 2>$null)
-    if ($untracked.Count -gt 0) { Add-Result 'Git の履歴' '注意' "commit されていないハーネスのファイルが $($untracked.Count) 件あります" 'タスクの worktree に入りません。/wave か /run のときに自動で commit します' }
+    if ($untracked.Count -gt 0) { Add-Result 'Git の履歴' '注意' "commit されていないハーネスのファイルが $($untracked.Count) 件あります" 'タスクの worktree に入りません。/harness-step-worktrees か /harness-run のときに自動で commit します' }
     else { Add-Result 'Git の履歴' 'OK' ("merge 先：" + (Get-MainBranch $Root)) }
 }
 
 # Git のフック
 $hp = (& git -C $Root config core.hooksPath 2>$null)
 if ($hp -eq '.githooks') { Add-Result 'Git のフック' 'OK' 'core.hooksPath = .githooks' }
-else { Add-Result 'Git のフック' 'NG' "core.hooksPath = $hp" '/setup を使ってください（Git のフックを有効にする）' }
+else { Add-Result 'Git のフック' 'NG' "core.hooksPath = $hp" '/harness-setup を使ってください（Git のフックを有効にする）' }
 
 # Copilot のフック
 $hj = Join-Path $Root '.github/hooks/harness.json'
 if (Test-Path -LiteralPath $hj) {
     try { $null = (Read-Utf8File $hj) | ConvertFrom-Json; Add-Result 'Copilot のフック' 'OK' '.github/hooks/harness.json' }
     catch { Add-Result 'Copilot のフック' 'NG' 'harness.json が JSON として読めません' '.github/hooks/harness.json を直してください' }
-} else { Add-Result 'Copilot のフック' 'NG' '.github/hooks/harness.json がありません' 'ハーネスを入れ直してください（ハーネスのリポジトリで /update-harness）' }
+} else { Add-Result 'Copilot のフック' 'NG' '.github/hooks/harness.json がありません' 'ハーネスを入れ直してください（ハーネスのリポジトリで /harness-update）' }
 if (-not (Test-Exe 'pwsh')) { Add-Result 'pwsh コマンド' 'NG' 'pwsh が PATH にありません' 'Copilot のフックは pwsh で呼び出されます。PowerShell 7 を入れて PATH を通してください' }
 
 # エージェントのモデル
 foreach ($a in @('planner', 'implementer', 'reviewer', 'operator')) {
     $f = Join-Path $Root ".github/agents/$a.agent.md"
-    if (-not (Test-Path -LiteralPath $f)) { Add-Result "エージェント $a" 'NG' 'agent ファイルがありません' 'ハーネスを入れ直してください（ハーネスのリポジトリで /update-harness）'; continue }
+    if (-not (Test-Path -LiteralPath $f)) { Add-Result "エージェント $a" 'NG' 'agent ファイルがありません' 'ハーネスを入れ直してください（ハーネスのリポジトリで /harness-update）'; continue }
     $m = (Read-Frontmatter (Read-Utf8File $f)).Meta['model']
     Add-Result "エージェント $a" '注意' ("model: " + (@($m) -join ', ')) 'VS Code で model の行を編集し、補完に出るモデルIDと一致するか確かめてください（docs の確認手順 A2）'
 }
@@ -60,30 +60,30 @@ foreach ($a in @('planner', 'implementer', 'reviewer', 'operator')) {
 $cfg = Get-HarnessConfig $Root
 if ($cfg.hookLog -eq $true) { Add-Result 'フックの記録' '注意' 'hookLog が有効です' '確認が終わったら .harness/config.json の hookLog を消してください' }
 $shared = $cfg.sharedKnowledge
-if (-not $shared) { Add-Result '汎用ナレッジ' '注意' '設定されていません（汎用の指摘も案件のナレッジに登録されます）' '/setup で汎用ナレッジの置き場所を答えてください' }
+if (-not $shared) { Add-Result '汎用ナレッジ' '注意' '設定されていません（汎用の指摘も案件のナレッジに登録されます）' '/harness-setup で汎用ナレッジの置き場所を答えてください' }
 else {
     $sd = Get-SharedKnowledgeDir $Root
-    if (-not $sd) { Add-Result '汎用ナレッジ' 'NG' "フォルダがありません：$shared" '/setup で場所を確かめるか、作り直してください' }
-    elseif (-not (Test-Path -LiteralPath (Join-Path $sd '.git'))) { Add-Result '汎用ナレッジ' 'NG' "Git リポジトリではありません：$sd" '/setup で同じ場所を答えると初期化されます' }
+    if (-not $sd) { Add-Result '汎用ナレッジ' 'NG' "フォルダがありません：$shared" '/harness-setup で場所を確かめるか、作り直してください' }
+    elseif (-not (Test-Path -LiteralPath (Join-Path $sd '.git'))) { Add-Result '汎用ナレッジ' 'NG' "Git リポジトリではありません：$sd" '/harness-setup で同じ場所を答えると初期化されます' }
     else { Add-Result '汎用ナレッジ' 'OK' $sd }
 }
 $gi = Join-Path $Root '.gitignore'
 if ((Test-Path -LiteralPath $gi) -and ((Read-Utf8File $gi) -match '(?m)^\.harness/')) { Add-Result '.gitignore' 'OK' '.harness/ が含まれています' }
-else { Add-Result '.gitignore' 'NG' '.harness/ が含まれていません（PCごとの設定が commit されてしまう）' '/setup を使ってください（.gitignore に入れる）' }
+else { Add-Result '.gitignore' 'NG' '.harness/ が含まれていません（PCごとの設定が commit されてしまう）' '/harness-setup を使ってください（.gitignore に入れる）' }
 
 # 既存システムのソースとエージェントの呼び出し（まとめ役）
 $systems = Get-SystemRoots $Root
 $inHarnessRepo = (Test-Path -LiteralPath (Join-Path $Root 'tests/run-tests.ps1')) -and (Test-Path -LiteralPath (Join-Path $Root 'samples/trial'))
-if ($systems.Count -eq 0 -and $inHarnessRepo) { Add-Result '既存システムのソース' 'OK' '案件ごとに、/new-project の入力画面で指定します' }
-elseif ($systems.Count -eq 0) { Add-Result '既存システムのソース' '注意' '登録されていません（影響調査とコピーができません）' '/systems で指定してください' }
+if ($systems.Count -eq 0 -and $inHarnessRepo) { Add-Result '既存システムのソース' 'OK' '案件ごとに、/harness-new-project の入力画面で指定します' }
+elseif ($systems.Count -eq 0) { Add-Result '既存システムのソース' '注意' '登録されていません（影響調査とコピーができません）' '/harness-systems で指定してください' }
 foreach ($n in $systems.Keys) {
     if (Test-Path -LiteralPath $systems[$n] -PathType Container) { Add-Result "既存システム：$n" 'OK' $systems[$n] }
-    else { Add-Result "既存システム：$n" 'NG' "フォルダがありません：$($systems[$n])" '/systems で登録し直してください' }
+    else { Add-Result "既存システム：$n" 'NG' "フォルダがありません：$($systems[$n])" '/harness-systems で登録し直してください' }
 }
 $cfgAll = Get-HarnessConfig $Root
 $agentCmd = $(if ($cfgAll.agent -and $cfgAll.agent.command) { [string]$cfgAll.agent.command } else { 'copilot' })
 if (Get-Command $agentCmd -ErrorAction SilentlyContinue) { Add-Result 'エージェントの呼び出し' 'OK' $agentCmd }
-else { Add-Result 'エージェントの呼び出し' '注意' "$agentCmd が見つかりません（まとめ役 /run が使えません）" 'Copilot CLI を公式の手順で入れて、PATH を通してください' }
+else { Add-Result 'エージェントの呼び出し' '注意' "$agentCmd が見つかりません（まとめ役 /harness-run が使えません）" 'Copilot CLI を公式の手順で入れて、PATH を通してください' }
 # Copilot CLI が信頼したフォルダ（~/.copilot/config.json の trusted_folders）。
 #   タスクの worktree はリポジトリの隣（<リポジトリ>-worktrees）にできるので、親のフォルダごと信頼していないと、
 #   worktree でフックやリポジトリの設定が読まれないおそれがある
@@ -99,10 +99,10 @@ if ($agentCmd -eq 'copilot') {
         # ハーネスのリポジトリでは、案件のリポジトリを置くフォルダが分からないので、信頼したフォルダを示すだけ
         $list = @($trusted | Where-Object { $_ }) -join '、'
         if ($list) { Add-Result 'Copilot CLI の信頼' 'OK' "信頼したフォルダ：$list（案件のリポジトリは、この下に作ると worktree も含めて信頼される）" }
-        else { Add-Result 'Copilot CLI の信頼' '注意' '信頼したフォルダがありません' "まとめ役（/run）を使うなら、案件のリポジトリを置くフォルダ（例：C:\dev\projects）でターミナルを開いて copilot を起動し、「このフォルダを記憶する」を選んでください" }
+        else { Add-Result 'Copilot CLI の信頼' '注意' '信頼したフォルダがありません' "まとめ役（/harness-run）を使うなら、案件のリポジトリを置くフォルダ（例：C:\dev\projects）でターミナルを開いて copilot を起動し、「このフォルダを記憶する」を選んでください" }
     }
     elseif ($ok) { Add-Result 'Copilot CLI の信頼' 'OK' "$parent を信頼済み（worktree も含む）" }
-    else { Add-Result 'Copilot CLI の信頼' '注意' "$parent が信頼したフォルダにありません" "まとめ役（/run）はタスクの worktree（$((Split-Path -Leaf $Root))-worktrees）でも動きます。$parent でターミナルを開いて copilot を起動し、「このフォルダを記憶する」を選んでください（$cc の trusted_folders に入る）" }
+    else { Add-Result 'Copilot CLI の信頼' '注意' "$parent が信頼したフォルダにありません" "まとめ役（/harness-run）はタスクの worktree（$((Split-Path -Leaf $Root))-worktrees）でも動きます。$parent でターミナルを開いて copilot を起動し、「このフォルダを記憶する」を選んでください（$cc の trusted_folders に入る）" }
 }
 
 # Lint ルール

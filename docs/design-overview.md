@@ -13,11 +13,11 @@
 > - 人が判断するのは設計の承認と完了確認だけ。ほかのチェック（独自Lint、ソースの形式、タスク定義、影響調査の範囲など）は注意を出すだけで止めない
 > - 静的解析（cppcheck）とビルドはハーネスでは行わない。既存の仕組みで別に実行する
 > - フックで止めるのは、元のソース（既存システムと 01_変更前）の編集と、担当の範囲（タスクの修正するファイル、エージェントごとの編集範囲）の外の編集だけ。Web へのアクセスなどは止めない。Git のフックも注意だけで、commit は止めない
-> - 初期セットアップは入力画面で、汎用ナレッジだけ。NGワードの仕組みはない（Git のフックは注意だけ）。修正コメントの形（識別子）も決めず、必要なら独自Lintのルールに足す。既存システム（EC・UI のように場所も言語も別々）は、案件ごとに `/new-project` の入力画面で指定する。足りないものがあっても注意だけ出す
+> - 初期セットアップは入力画面で、汎用ナレッジだけ。NGワードの仕組みはない（Git のフックは注意だけ）。修正コメントの形（識別子）も決めず、必要なら独自Lintのルールに足す。既存システム（EC・UI のように場所も言語も別々）は、案件ごとに `/harness-new-project` の入力画面で指定する。足りないものがあっても注意だけ出す
 > - AI に作業を任せる前に、その作業が前の工程で済んでいないかを見る。たとえば結合テスト項目は、影響範囲を影響調査の記録から、期待結果を設計書から取り、調べ直さない（設計書にないことは「要確認」で人に聞く）
 > - まとめ役は残すが、注意では止まらず最後まで進め、注意と人がすることをまとめて表示する
-> - 依頼はすべてスキル（`.github/skills/<依頼>/SKILL.md`）。VS Code の既定の Copilot ハーネスはプロンプトファイルを読まないため。入口は `/start`
-> - 人は PowerShell のコマンドを打たない。操作は Copilot Chat の決まった依頼（`/setup`、`/new-project`、`/approve`、`/run`、`/complete` など）で頼み、操作役（operator）が決まったスクリプトを実行する。承認と merge は「はい」を待つ。本文のコマンドの例は、裏で動くスクリプトとして読む
+> - 依頼はすべてスキル（`.github/skills/<依頼>/SKILL.md`）。VS Code の既定の Copilot ハーネスはプロンプトファイルを読まないため。入口は `/harness-start`
+> - 人は PowerShell のコマンドを打たない。操作は Copilot Chat の決まった依頼（`/harness-setup`、`/harness-new-project`、`/harness-approve`、`/harness-run`、`/harness-complete` など）で頼み、操作役（operator）が決まったスクリプトを実行する。承認と merge は「はい」を待つ。本文のコマンドの例は、裏で動くスクリプトとして読む
 
 このドキュメントで扱う条件は次のとおりです。
 
@@ -83,7 +83,7 @@ repo/
 │   ├── copilot-instructions.md
 │   ├── instructions/          # パス別のルール（C++用、C#用など）
 │   ├── agents/                # planner / implementer / reviewer
-│   └── skills/                # check-and-retry, review-diff, search-knowledge など
+│   └── skills/                # harness-check-and-retry, harness-review-diff, harness-search-knowledge など
 ├── docs/design/               # 設計書（HTML）
 ├── tasks/                     # タスク定義（tasks.md）
 ├── lint/                      # Lintルール、検出テスト、静的解析の設定
@@ -369,7 +369,7 @@ author: （記入者）
 | 実装 | 実装モデル | ナレッジは読まず、タスクに書かれた観点だけを見る |
 | レビュー | 上位モデル | 同じ指摘IDをレビュー観点として突き合わせる |
 
-検索は`search-knowledge` Skillで行います。最初はfrontmatterをgrepするスクリプトで十分です。件数が増えて表記の揺れが問題になったら、検索用のMCPサーバーに置き換えます。
+検索は`harness-search-knowledge` Skillで行います。最初はfrontmatterをgrepするスクリプトで十分です。件数が増えて表記の揺れが問題になったら、検索用のMCPサーバーに置き換えます。
 
 ナレッジが空のうちは、tasks.mdの「参照した過去指摘」に「該当なし（理由）」を認めます。初期データは、直近の数案件の振り返りから、エージェントが下書きを作って取り込みます。
 

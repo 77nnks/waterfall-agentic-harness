@@ -45,7 +45,7 @@ scope: new-code-only
 
 ## ルールを追加するとき
 
-1. `propose-knowledge` の「昇格の提案」で、ルール案と検出テスト案を出す
+1. `harness-propose-knowledge` の「昇格の提案」で、ルール案と検出テスト案を出す
 2. 人が提案を判定して承認する
 3. `rules/` にルール、`tests/` に検出テスト（bad と good）を追加する
 4. 検出テストが通ることを確認する（bad は検出され、good は検出されない）

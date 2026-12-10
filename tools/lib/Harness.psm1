@@ -333,15 +333,45 @@ function Get-DesignInfo {
     return [pscustomobject]@{ Path = $Path; Status = $meta['status']; Project = $meta['project']; Sections = $sections }
 }
 
+# 工程の名前（記録や save-step -Step に使う）と、その依頼のスキルの名前
+$script:StepSkills = [ordered]@{
+    'impact' = 'harness-step-impact'; 'plan' = 'harness-step-tasks'; 'it' = 'harness-step-test-items'
+    'design-change' = 'harness-step-design-change'; 'wave' = 'harness-step-worktrees'; 'implement' = 'harness-step-implement'
+    'review' = 'harness-step-review'; 'integrate' = 'harness-step-integrate'
+}
+# 以前の版のスキルの名前（ハーネスを更新するときに片付ける）
+$script:OldSkillNames = [ordered]@{
+    'start' = 'harness-start'; 'setup' = 'harness-setup'; 'systems' = 'harness-systems'; 'new-project' = 'harness-new-project'
+    'design-review' = 'harness-design-review'; 'approve' = 'harness-approve'; 'run' = 'harness-run'; 'complete' = 'harness-complete'
+    'knowledge' = 'harness-knowledge'; 'apply-knowledge' = 'harness-apply-knowledge'; 'team-map' = 'harness-team-map'; 'update-harness' = 'harness-update'
+    'impact' = 'harness-step-impact'; 'plan' = 'harness-step-tasks'; 'it' = 'harness-step-test-items'; 'design-change' = 'harness-step-design-change'
+    'wave' = 'harness-step-worktrees'; 'implement' = 'harness-step-implement'; 'review' = 'harness-step-review'; 'integrate' = 'harness-step-integrate'
+    'check-and-retry' = 'harness-check-and-retry'; 'design-check' = 'harness-design-checklist'; 'propose-knowledge' = 'harness-propose-knowledge'
+    'review-diff' = 'harness-review-diff'; 'search-knowledge' = 'harness-search-knowledge'; 'task-breakdown' = 'harness-task-breakdown'; 'team-profile' = 'harness-team-profile'
+}
+
+function Get-StepSkillName {
+    param([Parameter(Mandatory)][string]$Step)
+    if ($script:StepSkills.Contains($Step)) { return $script:StepSkills[$Step] }
+    return $Step
+}
+
+function Get-OldSkillNames {
+    # 以前の版のスキルの名前 → 今の名前
+    return $script:OldSkillNames
+}
+
 function Get-StepPrompt {
     # 工程ごとの決まった依頼（.github/skills/<工程>/SKILL.md）を読み、<案件ID>・<タスクID> に値を入れて返す
     #   チャット（Copilot Chat で /<工程> と呼ぶスキル）とまとめ役が同じ文面を使うため
     #   担当のエージェントは、本文の先頭の「この依頼は **<エージェント>** エージェントが行います」
     #   （人の操作の依頼は「スクリプトの実行だけを **operator** エージェントに任せます」）
     #   （スキルの frontmatter に決まった項目がないため。Copilot が読まない項目を書くと、読み込みに失敗するおそれがある）
+    #   -Step は工程の名前（impact、plan など。記録に残る名前）か、スキルの名前（harness-step-impact など）
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Step, [hashtable]$Values = @{})
-    $file = Join-Path $Root ".github/skills/$Step/SKILL.md"
-    if (-not (Test-Path -LiteralPath $file)) { throw "依頼のファイル .github/skills/$Step/SKILL.md がありません" }
+    $skill = Get-StepSkillName $Step
+    $file = Join-Path $Root ".github/skills/$skill/SKILL.md"
+    if (-not (Test-Path -LiteralPath $file)) { throw "依頼のファイル .github/skills/$skill/SKILL.md がありません" }
     $raw = Read-Utf8File $file
     $fm = Read-Frontmatter $raw
     $agent = ''

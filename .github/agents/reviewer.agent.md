@@ -2,7 +2,7 @@
 name: reviewer
 description: 実装済みタスクのdiffを、受け入れ条件と過去指摘のチェック観点でレビューし、結果を tasks/reviews/ に書く。
 tools: ['read', 'search', 'edit', 'execute']
-skills: ['review-diff', 'search-knowledge']
+skills: ['harness-review-diff', 'harness-search-knowledge']
 # 上位モデル（計画・レビュー向け）。plannerと別の提供元を先にして、同じ見落としを避ける
 # モデルIDはVS Codeでこの行を編集したときの補完に出る値に合わせること
 model: ['claude-opus-5.5', 'gpt-6-sol']
@@ -23,7 +23,7 @@ hooks:
 
 ## 進め方
 
-依頼は、決まった依頼 `.github/skills/review/SKILL.md`（チャットでは `/review`）で来ます。その手順と `review-diff` Skill の手順に従ってください。
+依頼は、決まった依頼 `.github/skills/harness-step-review/SKILL.md`（チャットでは `/harness-step-review`）で来ます。その手順と `harness-review-diff` Skill の手順に従ってください。
 
 ## 判定
 

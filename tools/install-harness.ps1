@@ -82,15 +82,20 @@ foreach ($i in $harnessItems) { Copy-Tree $i ([bool]$Update) }
 #   Copilot ハーネス（VS Code の既定）はプロンプトファイルを読まない
 $oldPrompts = Join-Path $dest '.github/prompts'
 if (Test-Path -LiteralPath $oldPrompts) {
-    foreach ($s in @(Get-ChildItem -LiteralPath (Join-Path $source '.github/skills') -Directory)) {
-        $old = Join-Path $oldPrompts "$($s.Name).prompt.md"
-        if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force; Write-Output "以前の版の依頼を片付けました：.github/prompts/$($s.Name).prompt.md" }
-    }
-    foreach ($n in @('next', 'start-wave')) {
+    foreach ($n in @(@((Get-OldSkillNames).Keys) + @('next', 'start-wave'))) {
         $old = Join-Path $oldPrompts "$n.prompt.md"
         if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force; Write-Output "以前の版の依頼を片付けました：.github/prompts/$n.prompt.md" }
     }
     if (@(Get-ChildItem -LiteralPath $oldPrompts -Force).Count -eq 0) { Remove-Item -LiteralPath $oldPrompts -Force }
+}
+# 以前の版のスキル（名前に harness- がないもの）は、名前を変えたので片付ける（同じ依頼が2つ出ないように）
+$oldMap = Get-OldSkillNames
+foreach ($o in @($oldMap.Keys)) {
+    $od = Join-Path $dest ".github/skills/$o"
+    if ((Test-Path -LiteralPath (Join-Path $od 'SKILL.md')) -and (Test-Path -LiteralPath (Join-Path $source ".github/skills/$($oldMap[$o])/SKILL.md"))) {
+        Remove-Item -LiteralPath $od -Recurse -Force
+        Write-Output "以前の版の依頼を片付けました：/$o（今は /$($oldMap[$o])）"
+    }
 }
 foreach ($i in $projectItems) { Copy-Tree $i $false }
 foreach ($k in $docItems.Keys) { Copy-Tree $k ([bool]$Update) $docItems[$k] }
@@ -113,7 +118,7 @@ foreach ($k in ($kept | Select-Object -First 15)) { Write-Output "  残した: $
 if ($kept.Count -gt 15) { Write-Output "  …ほか $($kept.Count - 15) 件" }
 Write-Output ''
 Write-Output '次の手順（対象のリポジトリを VS Code で開き、Copilot Chat で頼む）：'
-Write-Output '  1. /setup で、このPCの設定（汎用ナレッジ）と診断をする'
+Write-Output '  1. /harness-setup で、このPCの設定（汎用ナレッジ）と診断をする'
 Write-Output '  2. .github/copilot-instructions.md を対象システムに合わせて書く'
 Write-Output '  3. 追加されたファイルを commit する（件名は [HARNESS] …）'
 exit 0

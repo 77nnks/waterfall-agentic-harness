@@ -75,7 +75,7 @@ if ($running) { Write-Output "エラー: まとめ役がすでに動いていま
 if ((Get-CurrentBranch $Root) -ne $release) { Write-Output "エラー: 統合ブランチ $release で実行してください。"; exit 1 }
 if (-not $designRel -or -not (Test-Path -LiteralPath (Join-Path $Root $designRel))) { Write-Output "エラー: 設計書 $designRel がありません。"; exit 1 }
 $approvedCount = @((Get-DesignInfo (Join-Path $Root $designRel)).Sections | Where-Object { $_.Id -match '^DD-' -and $_.Approval -eq '承認済み' }).Count
-if ($approvedCount -eq 0) { Write-Output "注意: 設計書 $designRel に承認済みの詳細設計（DD-）がないため、進めるものがありません。人が確認して /approve で承認してから実行してください。"; exit 0 }
+if ($approvedCount -eq 0) { Write-Output "注意: 設計書 $designRel に承認済みの詳細設計（DD-）がないため、進めるものがありません。人が確認して /harness-approve で承認してから実行してください。"; exit 0 }
 $dirty = @(& git -C $Root status --porcelain --untracked-files=no)
 if ($dirty.Count -gt 0) { Write-Output 'エラー: commit していない変更があります。commit してから実行してください。'; exit 1 }
 $systems = Get-SystemRoots $Root
@@ -350,7 +350,7 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     Save-Changes @('tasks', 'knowledge') "[TASKS] $projectId のタスク分解"
     & (Join-Path $PSScriptRoot 'copy-sources.ps1') -Path (Join-Path $Root $filesRel) -Root $Root | ForEach-Object { Write-Output "  $_" }
 }
-if (-not $planOk) { Write-Output "  注意: タスク定義のチェックに、直りきらない注意があります（$MaxPlanAttempts 回）。$tasksRel を確かめてください（このまま進めます。/start でも確かめられる）。" }
+if (-not $planOk) { Write-Output "  注意: タスク定義のチェックに、直りきらない注意があります（$MaxPlanAttempts 回）。$tasksRel を確かめてください（このまま進めます。/harness-start でも確かめられる）。" }
 # 計画したときの設計の内容をタスクに記録する（あとで設計項目が変わったら「要確認」にするため）
 & (Join-Path $PSScriptRoot 'sync-design.ps1') -Path $Path -Root $Root -Mark | ForEach-Object { Write-Output "  $_" }
 
@@ -360,7 +360,7 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     $it = $null
     if (Test-Path -LiteralPath (Join-Path $Root $itRel)) { $it = ((& (Join-Path $PSScriptRoot 'check-it.ps1') -Path (Join-Path $Root $itRel) -Root $Root -AsJson) | Out-String) | ConvertFrom-Json }
     if ($it -and $it.ok -and $it.status -eq '作成済み') { Write-Output "  結合テスト項目：作成済み（$($it.summary.items) 項目）"; break }
-    if ($it -and $it.summary.questions -gt 0) { Write-Output "  注意: 結合テスト項目に要確認が $($it.summary.questions) 件あります。人が答える必要があるので、/it で答えてください（実装は続けます）"; break }
+    if ($it -and $it.summary.questions -gt 0) { Write-Output "  注意: 結合テスト項目に要確認が $($it.summary.questions) 件あります。人が答える必要があるので、/harness-step-test-items で答えてください（実装は続けます）"; break }
     if ($i -eq $MaxPlanAttempts) { Write-Output '  注意: 結合テスト項目が作成済みになりませんでした（実装は続けます。完了確認で未完了になります）'; break }
     Invoke-Agents @(New-Job -Step 'it' -WorkDir $Root)
     Save-Changes @('tasks') "[TASKS] $projectId の結合テスト項目"
@@ -444,7 +444,7 @@ for ($round = 1; $round -le 100; $round++) {
     # 合格したのに競合で統合できなかったタスクは、保留にして人に渡す（そのままだと毎回同じところで止まる）
     foreach ($l in $intOut) {
         $cm = [regex]::Match([string]$l, '^競合: (T-\d+)')
-        if ($cm.Success) { Set-Hold $cm.Groups[1].Value "統合ブランチに merge すると競合する。task/$($cm.Groups[1].Value) に $release を取り込んで直し、/run で「$($cm.Groups[1].Value) を続きから」と頼んで再開する" }
+        if ($cm.Success) { Set-Hold $cm.Groups[1].Value "統合ブランチに merge すると競合する。task/$($cm.Groups[1].Value) に $release を取り込んで直し、/harness-run で「$($cm.Groups[1].Value) を続きから」と頼んで再開する" }
     }
     # 競合したタスクより後ろのタスクは、次のウェーブで統合する
     if (@($intOut | Where-Object { $_ -match '^競合: ' }).Count -gt 0) {
@@ -468,15 +468,15 @@ Write-Output "  エージェントの呼び出し：今回 $($script:agentCalls)
 $complete = ($LASTEXITCODE -eq 0)
 Write-Output ''
 if ($complete) {
-    Write-Output "次にすること（人）：結果を確認し、/complete で完了確認をして main に merge する"
+    Write-Output "次にすること（人）：結果を確認し、/harness-complete で完了確認をして main に merge する"
 } else {
     Write-Output '次にすること（人）：'
     $holds = @($final | Where-Object { $_.Status -eq '保留' } | ForEach-Object { $_.Id })
     $revs = @($final | Where-Object { $_.Status -eq '要確認' } | ForEach-Object { $_.Id })
-    if ($revs.Count -gt 0) { Write-Output "  - 要確認のタスク（$($revs -join ', ')）：設計項目が変わっている。人が /approve で承認し直してから、もう一度 /run を使う（planner が見直す）" }
+    if ($revs.Count -gt 0) { Write-Output "  - 要確認のタスク（$($revs -join ', ')）：設計項目が変わっている。人が /harness-approve で承認し直してから、もう一度 /harness-run を使う（planner が見直す）" }
     $pend = @((Get-DesignInfo $designFull).Sections | Where-Object { $_.Id -and $_.Approval -ne '承認済み' } | ForEach-Object { $_.Id })
-    if ($pend.Count -gt 0) { Write-Output "  - 未承認の設計項目（$($pend -join ', ')）：/approve で承認したら、もう一度 /run を使う（その項目から続きを進める）" }
-    if ($holds.Count -gt 0) { Write-Output "  - 保留のタスク（$($holds -join ', ')）のエスカレーション票 tasks/escalations/ を読み、分け直すか引き取る。直したら、もう一度 /run を使う（そのタスクから続ける）" }
+    if ($pend.Count -gt 0) { Write-Output "  - 未承認の設計項目（$($pend -join ', ')）：/harness-approve で承認したら、もう一度 /harness-run を使う（その項目から続きを進める）" }
+    if ($holds.Count -gt 0) { Write-Output "  - 保留のタスク（$($holds -join ', ')）のエスカレーション票 tasks/escalations/ を読み、分け直すか引き取る。直したら、もう一度 /harness-run を使う（そのタスクから続ける）" }
     Write-Output '  - 上の完了確認で × の項目を確認する'
 }
 Set-OrchestratorLock $Root -Clear

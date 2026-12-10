@@ -11,7 +11,7 @@
        [DOCS]       ドキュメントの変更
      マージ（Merge ...）とリバート（Revert ...）は対象外
   2. knowledge/findings/、knowledge/cases/、knowledge/rejected.md を変更する commit には、
-     「Knowledge-Apply: KP-xxxx」の行が必要（/apply-knowledge で動く tools/apply-knowledge.ps1 -Commit が付ける）
+     「Knowledge-Apply: KP-xxxx」の行が必要（/harness-apply-knowledge で動く tools/apply-knowledge.ps1 -Commit が付ける）
      ハーネスを入れたときの空の雛形（rejected.md の新規追加、.gitkeep）は対象外
 #>
 param([Parameter(Mandatory)][string]$MessageFile)
@@ -47,7 +47,7 @@ foreach ($l in (& git -C $root diff --cached --name-status --no-renames)) {
     $knowledge += $file
 }
 if ($knowledge.Count -gt 0 -and $body -notmatch '(?m)^Knowledge-Apply:\s*KP-\d+') {
-    Write-Output 'commit-msg: ナレッジ本体（knowledge/findings、cases、rejected.md）の変更は、Copilot Chat の /apply-knowledge で行ってください。'
+    Write-Output 'commit-msg: ナレッジ本体（knowledge/findings、cases、rejected.md）の変更は、Copilot Chat の /harness-apply-knowledge で行ってください。'
     $knowledge | ForEach-Object { Write-Output "  $_" }
     $failed = $true
 }

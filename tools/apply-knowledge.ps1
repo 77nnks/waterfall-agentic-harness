@@ -43,7 +43,7 @@ if (-not $proposalId -or $proposalId -match 'XXXX') { Write-Output 'エラー: f
 if ($fm.Meta['status'] -eq '判断済み') { Write-Output "エラー: $proposalId は反映済みです"; exit 1 }
 
 $sharedDir = Get-SharedKnowledgeDir $Root
-if (-not $sharedDir) { Write-Output 'エラー: 汎用ナレッジが設定されていません。ハーネスのリポジトリで /setup を使い、汎用ナレッジの置き場所を設定してから実行してください。'; exit 1 }
+if (-not $sharedDir) { Write-Output 'エラー: 汎用ナレッジが設定されていません。ハーネスのリポジトリで /harness-setup を使い、汎用ナレッジの置き場所を設定してから実行してください。'; exit 1 }
 $existing = Get-AllFindingIds $Root
 
 # ---------------------------------------------------------------- 事前チェック（ここでは何も変更しない）
@@ -87,7 +87,7 @@ foreach ($s in (Get-MarkdownSections -Text $fm.Body -Level 2 -LineOffset $fm.Bod
 if ($actions.Count -eq 0 -and $errors.Count -eq 0) { [void]$errors.Add('候補（## 候補N）が1つもありません') }
 if ($errors.Count -gt 0) {
     foreach ($e in $errors) { Write-Output "エラー: $e" }
-    Write-Output '何も変更していません。提案ファイルを直してから、もう一度 /apply-knowledge を使ってください。'
+    Write-Output '何も変更していません。提案ファイルを直してから、もう一度 /harness-apply-knowledge を使ってください。'
     exit 1
 }
 

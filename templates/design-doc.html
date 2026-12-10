@@ -14,10 +14,10 @@
 - 設計項目ごとに section と id を付ける（基本設計 BD-xxx、詳細設計 DD-xxx。IDは案件ごとに独立）
 - 詳細設計の項目には、元の基本設計の項目を data-from で書く
 - 1行に1要素を書く
-- 設計の承認は、設計項目ごとに人が Copilot Chat の /approve で行う（section に data-status="承認済み" と承認したときの内容 data-approved が入る）
+- 設計の承認は、設計項目ごとに人が Copilot Chat の /harness-approve で行う（section に data-status="承認済み" と承認したときの内容 data-approved が入る）
   承認済みの項目から、影響調査・タスク分解・実装に進める。全部を承認すると（-All）meta の status も「承認済み」になる
   承認したあとで項目の中身を変えると、その項目のタスクは「要確認」になる。確認したら承認し直す
-- 書いたら Copilot Chat の /design-review で点検を頼む（書き方のチェックも行う）
+- 書いたら Copilot Chat の /harness-design-review で点検を頼む（書き方のチェックも行う）
 -->
 <h1>詳細設計書：<案件名></h1>
 

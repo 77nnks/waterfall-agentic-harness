@@ -11,7 +11,7 @@ applyTo: "knowledge/**/*.md"
 | `projects/<案件ID>.md` | 案件MD（指摘のまとめ） | 人（エージェントが下書きしてもよい） |
 | `inbox/KP-xxxx.md` | 取り込みの提案 | planner |
 
-`findings/`、`cases/`、`rejected.md`、汎用ナレッジには書き込まないでください（反映は、人が /apply-knowledge で頼み、operator が行います）。
+`findings/`、`cases/`、`rejected.md`、汎用ナレッジには書き込まないでください（反映は、人が /harness-apply-knowledge で頼み、operator が行います）。
 
 ## 案件MD（`projects/<案件ID>.md`、テンプレートは `templates/project-findings.md`）
 

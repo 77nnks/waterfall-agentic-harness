@@ -29,8 +29,8 @@
   # 案件ごとに、EC と UI のベースにする既存システムの場所を指定する（「名前=場所」をカンマで並べる。言語は既定のものを引き継ぐ。「|言語」で指定もできる）
   pwsh -NoProfile -ExecutionPolicy Bypass -File tools/new-project.ps1 -Id P-2026-07 -Name 設定読み込みの改修 -Dir C:\dev\projects `
     -System 'EC=C:\src\EC_v3.2,UI=D:\repos\product-ui_v3.2|csharp'
-  案件の途中で変えるときは、案件のリポジトリの Copilot Chat で /systems を使う。
-  人はこのスクリプトを直接実行せず、Copilot Chat の /new-project で頼む（operator が実行する）。
+  案件の途中で変えるときは、案件のリポジトリの Copilot Chat で /harness-systems を使う。
+  人はこのスクリプトを直接実行せず、Copilot Chat の /harness-new-project で頼む（operator が実行する）。
 #>
 param(
     [Parameter(Mandatory)][string]$Id,
@@ -70,7 +70,7 @@ function Set-ProjectSystems {
         Write-Output ("この案件の既存システム：{0} = {1}{2}{3}" -f $r.Name, $r.Path, $(if ($r.Lang) { "（$($r.Lang)）" } else { '' }), $(if ($r.Exists) { '' } else { '　注意: フォルダがまだありません' }))
     }
     $list = Get-SystemList $RepoRoot
-    if ($list.Count -eq 0) { Write-Output '注意: 既存システムの場所がありません。案件のリポジトリで /systems を使って指定してください。' }
+    if ($list.Count -eq 0) { Write-Output '注意: 既存システムの場所がありません。案件のリポジトリで /harness-systems を使って指定してください。' }
     elseif ($systemSpecs.Count -eq 0) {
         foreach ($x in $list) { Write-Output ("この案件の既存システム（既定のまま）：{0} = {1}{2}" -f $x.Name, $x.Path, $(if ($x.Lang) { "（$($x.Lang)）" } else { '' })) }
     }
@@ -97,7 +97,7 @@ if ($Dir) {
         }
     }
     if (-not (Test-Path -LiteralPath (Join-Path $harnessRoot '.harness/config.json')) -and $systemSpecs.Count -eq 0) {
-        Write-Output '注意: ハーネスのリポジトリに .harness/config.json がありません。/new-project で既存システムの場所を答えるか、案件のリポジトリで /systems を使ってください。'
+        Write-Output '注意: ハーネスのリポジトリに .harness/config.json がありません。/harness-new-project で既存システムの場所を答えるか、案件のリポジトリで /harness-systems を使ってください。'
     }
     Set-ProjectSystems $repoPath
     Push-Location -LiteralPath $repoPath
@@ -157,8 +157,8 @@ if (-not $NoCommit) {
 }
 Write-Output ''
 Write-Output "統合ブランチ $release を作りました。次の手順（案件のリポジトリを VS Code で開き、Copilot Chat で頼む）："
-Write-Output "  1. $designRel に設計を書き、/design-review で点検を頼む"
-Write-Output "  2. できた設計項目から /approve で承認する（設計の承認）"
-Write-Output "  3. /run で、承認済みの項目の影響調査から統合までを自動で進める（1工程ずつなら /impact → /plan → /it → /wave → /implement → /review → /integrate）"
-Write-Output "  4. /complete で完了確認をし、main に merge する"
+Write-Output "  1. $designRel に設計を書き、/harness-design-review で点検を頼む"
+Write-Output "  2. できた設計項目から /harness-approve で承認する（設計の承認）"
+Write-Output "  3. /harness-run で、承認済みの項目の影響調査から統合までを自動で進める（1工程ずつなら /harness-step-impact → /harness-step-tasks → /harness-step-test-items → /harness-step-worktrees → /harness-step-implement → /harness-step-review → /harness-step-integrate）"
+Write-Output "  4. /harness-complete で完了確認をし、main に merge する"
 exit 0
