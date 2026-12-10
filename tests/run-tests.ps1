@@ -502,8 +502,13 @@ try {
     $r = Invoke-Script $cc @('-Path', 'tasks/P-SAMPLE.md') -WorkDir $work
     Assert ($r.Code -eq 1 -and $r.Out -match '× 結合テスト項目が作成済み') '結合テスト項目が作成済みでなければ未完了' ($r.Out + $r.Err)
     $r = Invoke-Script (Join-Path $tools 'status.ps1') @('-Project', 'P-SAMPLE') -WorkDir $work
-    Assert ($r.Out -match '結合テスト項目') '次にすることは結合テスト項目の作成' $r.Out
+    Assert ($r.Out -match '次にすること：結合テスト項目.*/harness-step-test-items') '次にすることは結合テスト項目の作成（チャットの依頼で示す）' $r.Out
     $itp = Join-Path $work 'tasks/P-SAMPLE-it.md'
+    $itKeep = Read-Utf8File $itp
+    Write-Utf8File $itp ($itKeep -replace '(## 要確認[^\n]*\n)なし', ('$1' + "- 切断時の動作が設計書にない"))
+    $r = Invoke-Script (Join-Path $tools 'status.ps1') @('-Project', 'P-SAMPLE') -WorkDir $work
+    Assert ($r.Out -match '要確認 1 件' -and $r.Out -match '次にすること：結合テスト項目に要確認が 1 件.*/harness-step-test-items') '結合テスト項目に要確認が残っていれば、答える依頼を示す' $r.Out
+    Write-Utf8File $itp $itKeep
     Write-Utf8File $itp ((Read-Utf8File $itp) -replace 'status: 作成中', 'status: 作成済み')
     Invoke-Git $work add -A
     Invoke-Git $work commit -q -m '[TASKS] 残りを完了にする' --no-verify

@@ -170,6 +170,7 @@
 | セットアップは設定ファイル1つ。既存システムは EC・UI のように場所も言語も別々に書ける。足りないものは注意だけ | `.harness/config.json`、`templates/harness-config.json`、`add-system.ps1 -Lang` |
 | まとめ役は残すが、注意では止まらず最後まで進める。未承認の設計項目のタスクは始めない（設計の承認は人のゲート） | `run-project.ps1`、`schedule-tasks.ps1` |
 | 完了確認は表示が中心。×（未完了）と △（参考の注意）を見て、人の判断で merge する | `check-complete.ps1` |
+| 見直し（12月10日）：結合テスト項目に要確認が残っていれば、状況（/harness-start）の次にすることで答える依頼を示す。README の構成図と planner の表を新しいスキル名に合わせる | `status.ps1`、`README.md`、`planner.agent.md` |
 | スキルの名前に harness- を付ける（12月10日）：このハーネスのものだと分かるように、すべてのスキルを harness- で始める。人が使う依頼は `/harness-start` など、1工程ずつの依頼は `/harness-step-impact` など（plan → step-tasks、it → step-test-items、wave → step-worktrees）。記録に残る工程の名前（impact、plan など）は変えない。`install-harness.ps1 -Update` は以前の名前のスキルを片付ける | `.github/skills/`、`Harness.psm1`（Get-StepSkillName）、`install-harness.ps1` |
 | 結合テスト項目のレビューと漏れの記録（12月10日）：/it が観点ごとの一覧を返し、人が足した項目は備考に「人が追加」と書く。check-it と完了確認にその数を出し、propose-knowledge は人が足した項目を観点の漏れの候補にする。作り込んでよい範囲・足さない範囲、テストデータの作り方の優先順、計画と実施を分けることを運用マニュアルに置く。設計の原則に「前の工程で済んでいないかを見る」を足す | `check-it.ps1`、`check-complete.ps1`、`it`、`propose-knowledge`、`integration-test.md` |
 | 結合テスト項目の観点と要確認（12月10日）：影響範囲の正を影響調査の記録に、期待結果の根拠を設計書に限る。観点（変化・非影響・派生・条件・時系列）の列と、非影響1件以上の警告、「要確認」の節（設計書にない・食い違う振る舞い。作成済みならエラー、/run は注意を出して進む）を足す。reviewer は受け入れ条件を実装に合わせて読み替えない。実施の判定の目安（OK・NG・実行できなかった・要確認）を運用マニュアルに置く。参考：Qiita「QA の漏れを防ぐために影響範囲を設計書に持たせた」の考え方 | `check-it.ps1`、`integration-test.md`、`task-breakdown`、`it`、`reviewer.agent.md` |

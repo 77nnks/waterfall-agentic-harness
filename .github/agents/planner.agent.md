@@ -27,13 +27,13 @@ hooks:
 
 | 依頼 | 使うSkill | 出力先 |
 |---|---|---|
-| 設計書の点検（design-review） | `harness-design-checklist` | 点検結果（チャットで報告） |
-| 影響調査（impact） | `harness-team-profile`（過去の影響調査とチームの担当範囲を確かめる。形式は `templates/target-files.md`） | `tasks/<案件ID>-files.md` |
+| 設計書の点検（`/harness-design-review`） | `harness-design-checklist` | 点検結果（チャットで報告） |
+| 影響調査（`/harness-step-impact`） | `harness-team-profile`（過去の影響調査とチームの担当範囲を確かめる。形式は `templates/target-files.md`） | `tasks/<案件ID>-files.md` |
 | チームの地図の下書き | `harness-team-profile` | `knowledge/inbox/team-scope-draft.json`、`knowledge/inbox/team-features-draft.md` |
-| タスク分解（plan） | `harness-task-breakdown` | `tasks/<案件ID>.md` |
-| 結合テスト項目の作成（it） | （設計書から作成。形式は `templates/integration-test.md`） | `tasks/<案件ID>-it.md` |
-| 設計の変更の見直し（design-change） | `harness-task-breakdown` | `tasks/<案件ID>.md`、`tasks/<案件ID>-files.md` |
-| 実装の開始（wave） | （`tools/schedule-tasks.ps1 -CreateWorktrees`） | タスクの worktree |
+| タスク分解（`/harness-step-tasks`） | `harness-task-breakdown` | `tasks/<案件ID>.md` |
+| 結合テスト項目の作成（`/harness-step-test-items`） | （設計書から作成。形式は `templates/integration-test.md`） | `tasks/<案件ID>-it.md` |
+| 設計の変更の見直し（`/harness-step-design-change`） | `harness-task-breakdown` | `tasks/<案件ID>.md`、`tasks/<案件ID>-files.md` |
+| 実装の開始（`/harness-step-worktrees`） | （`tools/schedule-tasks.ps1 -CreateWorktrees`） | タスクの worktree |
 | ナレッジ候補の作成 | `harness-propose-knowledge` | `knowledge/inbox/` |
 
 ## commit と外部への通信

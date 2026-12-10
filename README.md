@@ -44,17 +44,19 @@
 │   │   ├── reviewer.agent.md         #    レビュー（上位モデル）
 │   │   └── operator.agent.md         #    操作役：人が依頼で頼んだ操作を、決まったスクリプトで行う
 │   ├── skills/                       # ③ スキル
-│   │   ├── start/ setup/ new-project/ approve/ run/ complete/ …  # 人が / で呼ぶ依頼（【人の操作】）
-│   │   ├── impact/ plan/ it/ wave/ implement/ review/ integrate/ …  # 工程ごとの依頼（【1工程ずつ】。まとめ役も同じ文面）
+│   │   ├── harness-start/ harness-setup/ harness-new-project/ harness-approve/ harness-run/ harness-complete/ …
+│   │   │                             #    人が / で呼ぶ依頼（【人の操作】）
+│   │   ├── harness-step-impact/ harness-step-tasks/ harness-step-test-items/ harness-step-implement/ …
+│   │   │                             #    工程ごとの依頼（【1工程ずつ】。まとめ役も同じ文面）
 │   │   │                             #    ↓ ここから下は、エージェントが中で使うスキル（/ の候補に出ない）
-│   │   ├── harness-design-checklist/             #    設計書の点検
-│   │   ├── harness-task-breakdown/           #    タスク分解
-│   │   ├── harness-check-and-retry/          #    静的チェック・再実行・エスカレーション
-│   │   ├── harness-review-diff/              #    diffのレビュー
-│   │   ├── harness-search-knowledge/         #    過去指摘の検索
-│   │   ├── harness-team-profile/             #    チームの担当範囲と過去の影響調査
-│   │   ├── harness-propose-knowledge/        #    ナレッジ取り込みの提案
-│   │   └── harness-guide/            #    状況の確認と次にすることの案内
+│   │   ├── harness-design-checklist/   #    設計書の点検
+│   │   ├── harness-task-breakdown/     #    タスク分解
+│   │   ├── harness-check-and-retry/    #    チェック・再実行・エスカレーション
+│   │   ├── harness-review-diff/        #    diffのレビュー
+│   │   ├── harness-search-knowledge/   #    過去指摘の検索
+│   │   ├── harness-team-profile/       #    チームの担当範囲と過去の影響調査
+│   │   ├── harness-propose-knowledge/  #    ナレッジ取り込みの提案
+│   │   └── harness-guide/              #    状況の確認と次にすることの案内
 │   └── hooks/harness.json            # ④ Copilotのフック
 ├── .githooks/                        # ④ Gitのフック（pre-commit、commit-msg）
 ├── templates/                        # tasks.md、案件MD、提案ファイルなどのテンプレート
