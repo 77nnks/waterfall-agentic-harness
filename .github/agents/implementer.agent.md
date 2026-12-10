@@ -16,7 +16,7 @@ model: 'gpt-6-luna'
 
 依頼は、決まった依頼 `.github/skills/harness-step-implement/SKILL.md`（チャットでは `/harness-step-implement`）で来ます。その手順を、順番どおり、省かずに行ってください。
 
-1. 担当するタスクを `tasks/` から読む。読むのは担当タスクだけ
+1. 統合ブランチの作業フォルダにある最新の `tasks/` の定義を読む。読むのは担当タスクだけ
 2. 「修正するファイル」に書かれたファイル（`02_変更後/` の下）だけを修正する。`01_変更前/` は元のファイルで、修正しない。呼び出し元や宣言を確かめるときは、既存システムのソース全体（`.harness/config.json` の `systems`）を読む（読むだけ）
 3. `harness-check-and-retry` Skill の手順で、`tools/run-checks.ps1` を実行する（独自Lint・ソースの形式。注意を出すだけで止めない）
 4. 注意のうち直せるものを直す。直さないものは理由を commit の本文に書く

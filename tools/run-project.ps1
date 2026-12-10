@@ -220,9 +220,12 @@ function Save-Changes {
 
 function Get-Verdict {
     param([string]$TaskId)
-    $rf = Join-Path $Root "tasks/reviews/$TaskId.md"
-    if (-not (Test-Path -LiteralPath $rf)) { return $null }
-    return (Read-Frontmatter (Read-Utf8File $rf)).Meta['判定']
+    $review = Get-TaskReview $Root $TaskId
+    if (-not $review) { return }
+    if ($review.Commit -or $review.Verdict -eq '合格') {
+        if (-not $review.Commit -or $review.Commit -ne (Get-TaskCommit $Root $TaskId)) { return }
+    }
+    return $review.Verdict
 }
 
 function Get-AheadCount {
@@ -262,14 +265,23 @@ foreach ($rid in $Retry) {
     if ($rt[0].Status -ne '保留') { Write-Output "エラー: $rid は保留ではありません（今の状態：$($rt[0].Status)）。"; exit 1 }
     $wt = Get-TaskWorktreePath -Root $Root -TaskId $rid
     if (-not $wt) { Write-Output "エラー: $rid の worktree がありません。"; exit 1 }
-    $we = Join-Path $wt "tasks/escalations/$rid.md"
+    try { Update-TaskWorktreeForDesign -Root $Root -Task $rt[0] -TasksPath $Path -Release $release }
+    catch { Write-Output "エラー: $rid を再開できません。$($_.Exception.Message)"; exit 1 }
+    $escalation = "tasks/escalations/$rid.md"
+    $we = Join-Path $wt $escalation
     if (Test-Path -LiteralPath $we) {
         & git -C $wt ls-files --error-unmatch -- "tasks/escalations/$rid.md" 2>$null | Out-Null
         $tracked = ($LASTEXITCODE -eq 0)
+        $savedNote = [System.IO.File]::ReadAllBytes($we)
         Remove-Item -LiteralPath $we -Force
         if ($tracked) {
             $ref = $(if (@($rt[0].DesignIds).Count -gt 0) { @($rt[0].DesignIds)[0] } else { '-' })
-            & git -C $wt commit -q -a -m "[$rid] エスカレーション票を片付ける" -m "Refs: $ref" 2>&1 | Out-Null
+            & git -C $wt commit -q -m "[$rid] エスカレーション票を片付ける" -m "Refs: $ref" --only -- $escalation 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                [System.IO.File]::WriteAllBytes($we, $savedNote)
+                Write-Output "エラー: $rid のエスカレーション票を片付けられませんでした。"
+                exit 1
+            }
         }
     }
     foreach ($f in @("tasks/reviews/$rid.md", "tasks/escalations/$rid.md")) {
@@ -441,15 +453,16 @@ for ($round = 1; $round -le 100; $round++) {
     Save-Changes @($csvRel) "[TASKS] $projectId のエージェント呼び出しを記録する"
     $intOut = @(& (Join-Path $PSScriptRoot 'integrate-tasks.ps1') -Path $Path -Root $Root)
     foreach ($l in $intOut) { Write-Output "  $l" }
-    # 合格したのに競合で統合できなかったタスクは、保留にして人に渡す（そのままだと毎回同じところで止まる）
+    # 人が扱う必要のある統合エラーは、そのタスクだけを保留にする。
     foreach ($l in $intOut) {
-        $cm = [regex]::Match([string]$l, '^競合: (T-\d+)')
-        if ($cm.Success) { Set-Hold $cm.Groups[1].Value "統合ブランチに merge すると競合する。task/$($cm.Groups[1].Value) に $release を取り込んで直し、/harness-run で「$($cm.Groups[1].Value) を続きから」と頼んで再開する" }
-    }
-    # 競合したタスクより後ろのタスクは、次のウェーブで統合する
-    if (@($intOut | Where-Object { $_ -match '^競合: ' }).Count -gt 0) {
-        $more = @(& (Join-Path $PSScriptRoot 'integrate-tasks.ps1') -Path $Path -Root $Root)
-        foreach ($l in $more) { Write-Output "  $l" }
+        $issue = [regex]::Match([string]$l, '^(競合|範囲外): (T-\d+)')
+        if (-not $issue.Success) { continue }
+        $id = $issue.Groups[2].Value
+        if ($issue.Groups[1].Value -eq '競合') {
+            Set-Hold $id "統合ブランチに merge すると競合する。task/$id に $release を取り込んで直し、/harness-run で「$id を続きから」と頼んで再開する"
+        } else {
+            Set-Hold $id "$l。タスクの範囲を見直すか差分を修正し、/harness-run で「$id を続きから」と頼んで再開する"
+        }
     }
     $afterStatuses = (@((Get-TaskList $Path).Tasks | ForEach-Object { "$($_.Id)=$($_.Status)" }) -join ',')
     $left = @((Get-TaskList $Path).Tasks | Where-Object { $_.Status -eq '未着手' -or $_.Status -eq '実装中' })

@@ -44,11 +44,11 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/<スクリプト>.ps1 <引�
 | `check-it.ps1` | 結合テスト項目をチェックする（承認済みの全詳細設計への対応） | planner、フック |
 | `check-complete.ps1` | 完了確認：全タスクの完了と統合の記録、レビュー、結合テスト項目、対応表を表示し、独自Lint・ソースの形式の注意を参考に添える。`-Merge` で人の判断として main に merge する | operator（人の依頼と確認で） |
 | `schedule-tasks.ps1` | 実行順（ウェーブ）を決める。`-CreateWorktrees` で、チェックが通った計画からタスクごとの worktree を作る（要確認のタスクを待つタスクは作らない） | planner、operator |
-| `integrate-tasks.ps1` | レビューで合格したタスクを統合ブランチに merge し、worktree を片付ける | operator（人の依頼と確認で） |
+| `integrate-tasks.ps1` | 確認済みのコミットで変更範囲内のタスクを統合ブランチに merge し、完了済みの worktree を片付ける | operator（人の依頼と確認で） |
 | `set-task-status.ps1` | タスクの状態を書き換える（保留にするときなど） | operator（人の依頼で） |
 | `search-knowledge.ps1` | 案件と汎用の両方のナレッジから過去の指摘を検索する | planner、reviewer |
 | `lint-findings.ps1` | 案件MDの書き方をチェックする | planner、フック |
-| `apply-knowledge.ps1` | 判定済みのナレッジ提案を汎用ナレッジに反映する（承認した指摘はすべて G-xxxx） | operator（人の依頼と確認で） |
+| `apply-knowledge.ps1` | 判定済みのナレッジ提案を汎用ナレッジに反映する。共有側のコミットを確認してから案件側を確定する | operator（人の依頼と確認で） |
 | `search-impact.ps1` | 過去の案件の影響調査の記録と機能の索引を検索する。`-File` で、ファイルがチームの地図のどこに入るかを表示する | planner |
 | `record-impact.ps1` | 案件の影響調査の記録と振り返りを汎用ナレッジの `impact/` に残す（`check-complete.ps1 -Merge` から呼ばれる） | operator（人の依頼と確認で） |
 | `apply-team-profile.ps1` | planner が下書きしたチームの地図（担当範囲・機能の索引）を確認後に汎用ナレッジの `team/` に反映する | operator（人の依頼と確認で） |

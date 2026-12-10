@@ -11,10 +11,10 @@ disable-model-invocation: true
 
 タスク <タスクID> をレビューしてください。この作業フォルダは、統合ブランチ release/<案件ID> です。
 
-1. harness-review-diff Skill の手順で、ブランチ task/<タスクID> を統合ブランチと比べる（git diff <統合ブランチ>...task/<タスクID>）
+1. harness-review-diff Skill の手順で、最初に task/<タスクID> の先端を git rev-parse で確定し、そのコミットを統合ブランチと比べる（git diff <統合ブランチ>...<コミットID>）
 2. tasks/<案件ID>.md の <タスクID> の受け入れ条件と、レビュー観点（過去の指摘を含む）で判定する。ビルドはしないので、型・include・シグネチャ・呼び出し元の整合も確かめる
 3. 判定は 合格 / 差し戻し / 人に確認 のどれか。次のときは「差し戻し」ではなく「人に確認」にする（implementer では直せず、差し戻しを繰り返すだけになるため）
    - 直すのに、タスクの「修正するファイル」以外の変更、設計書の変更、タスクの受け入れ条件の変更が要る
    - 前回のレビュー結果（tasks/reviews/<タスクID>.md）が「差し戻し」で、その「差し戻しの回数」が 2 以上（今回も差し戻すと3回目になる）
-4. 結果を tasks/reviews/<タスクID>.md に templates/review.md の形式で書く（上書きする）。差し戻しのときは「差し戻しの回数」を、前回が差し戻しなら前回の数＋1、そうでなければ 1 にする
+4. 結果を tasks/reviews/<タスクID>.md に templates/review.md の形式で書く（上書きする）。frontmatter の commit に、手順1で確認した完全なコミットIDを書く。差し戻しのときは「差し戻しの回数」を、前回が差し戻しなら前回の数＋1、そうでなければ 1 にする
 5. tools/save-step.ps1 -Task <タスクID> -Step review を実行する

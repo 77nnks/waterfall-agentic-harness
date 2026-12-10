@@ -147,26 +147,35 @@ if ($work.Count -gt 0) {
 & git -C $Root worktree prune 2>&1 | Out-Null
 $tasksRepoPath = ConvertTo-RepoPath $Path $Root
 $created = @()
+$failed = @()
 foreach ($id in $waves[$Wave - 1].Tasks) {
-    $t = $byId[$id]
     $branch = "task/$id"
-    $dir = Join-Path $WorktreeDir $id
-    if (Test-Path -LiteralPath $dir) { Write-Output "既にあります: $dir"; continue }
-    & git -C $Root show-ref --verify --quiet "refs/heads/$branch"
-    if ($LASTEXITCODE -eq 0) { & git -C $Root worktree add $dir $branch 2>&1 | Out-Null }
-    else { & git -C $Root worktree add -b $branch $dir $release 2>&1 | Out-Null }
-    if ($LASTEXITCODE -ne 0) { Write-Output "worktree を作れませんでした: $id"; exit 1 }
-    $files = @($t.Files | ForEach-Object { ConvertTo-RepoPath $_ $Root })
-    $info = [pscustomobject]@{
-        taskId         = $id
-        title          = $t.Title
-        tasksFile      = $tasksRepoPath
-        files          = $files
-        escalationFile = "tasks/escalations/$id.md"
-        baseBranch     = $release
+    $dir = Get-TaskWorktreePath $Root $id
+    $existingBranch = Get-TaskCommit $Root $id
+    if ($dir) {
+        $current = Get-CurrentBranch $dir
+        if ($current -ne $branch) {
+            $failed += "注意: $id の登録済み worktree のブランチを確認してください：$dir"
+            continue
+        }
+    } else {
+        $dir = Join-Path $WorktreeDir $id
+        if (Test-Path -LiteralPath $dir) {
+            $failed += "注意: $id の worktree の場所が既に使われています：$dir"
+            continue
+        }
+        if ($existingBranch) { & git -C $Root worktree add $dir $branch 2>&1 | Out-Null }
+        else { & git -C $Root worktree add -b $branch $dir $release 2>&1 | Out-Null }
+        if ($LASTEXITCODE -ne 0) {
+            $failed += "注意: worktree を作れませんでした：$id（$dir）"
+            continue
+        }
     }
-    Write-Utf8File (Join-Path $dir '.harness/current-task.json') ($info | ConvertTo-Json -Depth 4)
-    $created += [pscustomobject]@{ Task = $id; Branch = $branch; Dir = $dir }
+    try {
+        if ($existingBranch) { Update-TaskWorktreeForDesign -Root $Root -Task $byId[$id] -TasksPath $Path -Release $release }
+        else { Write-TaskWorktreeInfo -Root $Root -Worktree $dir -Task $byId[$id] -TasksPath $Path -Release $release }
+        $created += [pscustomobject]@{ Task = $id; Branch = $branch; Dir = $dir }
+    } catch { $failed += "注意: $id の worktree の設定を書けませんでした：$($_.Exception.Message)" }
 }
 
 # 状態を「実装中」にする
@@ -183,4 +192,8 @@ if ($created.Count -gt 0) {
 
 if ($AsJson) { ConvertTo-Json -InputObject @($created) -Depth 4 }
 else { foreach ($c in $created) { Write-Output ("作成: {0}  {1}  {2}" -f $c.Task, $c.Branch, $c.Dir) } }
+foreach ($notice in $failed) {
+    if ($AsJson) { [Console]::Error.WriteLine($notice) } else { Write-Output $notice }
+}
+if ($failed.Count -gt 0) { exit 1 }
 exit 0
