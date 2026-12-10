@@ -19,28 +19,10 @@ applyTo: "**/*.c,**/*.cpp,**/*.cc,**/*.cxx,**/*.h,**/*.hpp,**/*.hxx"
 - 日本語のコメントや文字列を足すときも、元のファイルの文字コードのまま保存する。保存できない場合は止まって報告する
 - `tools/run-checks.ps1` の「ソースの形式」が、`01_変更前/` と比べて文字コード・改行が変わっていないかを確認する
 
-## 修正コメント（`.c` と `.cpp` だけ）
+## 修正コメント
 
-- 修正した箇所は、`lint/change-marker.json` の書式（`start` と `end`）のコメントで囲む。`.h` などのヘッダーには付けない
-- `{kind}` は種類（`kinds` の add・mod・del の値）、`{date}` は今日の日付（`dateFormat` の形）、`{project}` は案件ID、`{author}` は `.harness/config.json` の `author`
-- `keepOldLines` が true なら、変更・削除した元の行は消さずにコメントアウトして、囲みの中に残す
-- 囲みは、変更のまとまりごとに付ける。囲みの中に、修正と関係のない行を入れない
-- `lint/change-marker.json` の `enabled` が false なら、修正コメントは付けない
-
-今の書式（仮）の例：
-
-```cpp
-// [ADD] 2026/12/06 P-2026-07 担当者名 START
-if (result == WAIT_TIMEOUT) {
-    return ERR_TIMEOUT;
-}
-// [ADD] 2026/12/06 P-2026-07 担当者名 END
-
-// [MOD] 2026/12/06 P-2026-07 担当者名 START
-// WaitForSingleObject(ready, INFINITE);
-DWORD result = WaitForSingleObject(ready, 5000);
-// [MOD] 2026/12/06 P-2026-07 担当者名 END
-```
+- ハーネスでは修正コメントの形を決めない。そのファイルの既存の修正コメント（あれば）の書き方に合わせる
+- 案件で決まった書き方は `.github/copilot-instructions.md` に書かれていれば、それに従う
 
 ## 言語の版
 

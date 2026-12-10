@@ -16,5 +16,5 @@ disable-model-invocation: true
 
 1. 【メイン】更新する案件のリポジトリのフォルダ（例：C:\dev\projects\P-2026-07）を聞く
 2. 【operator】`tools/install-harness.ps1 -Target '<案件のリポジトリ>' -Update` を実行し、出力を返す
-3. 【メイン】更新したもの、案件で書き換えていたので残したもの（lint/change-marker.json など）をまとめる
+3. 【メイン】更新したもの、案件で書き換えていたので残したもの（copilot-instructions.md など）をまとめる
 4. 【メイン】案件のリポジトリを VS Code で開き直し、`/start` で状況を確かめるよう案内する

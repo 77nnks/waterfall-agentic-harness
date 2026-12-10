@@ -12,5 +12,6 @@ disable-model-invocation: true
 案件 <案件ID> の結合テストの項目を作ってください。
 
 1. task-breakdown Skill の「結合テスト項目」の手順で、承認済みの詳細設計のうち、tasks/<案件ID>-it.md にまだ項目がないものの項目を追記する（形式は templates/integration-test.md）
-2. tools/check-it.ps1 -Path tasks/<案件ID>-it.md がエラーなしで通ったら、frontmatter の status を「作成済み」にする
+2. tools/check-it.ps1 -Path tasks/<案件ID>-it.md がエラーなしで通り、「要確認」が残っていなければ、frontmatter の status を「作成済み」にする
 3. tools/save-step.ps1 -Project <案件ID> -Step it を実行する
+4. 「要確認」が残っていれば、その一覧を「人に聞くこと」として返して終える（まとめて1回）。メインのエージェントが人に聞き、答えを添えてもう一度任せる。任されたら、答えを項目（期待結果）にして要確認から消し、1 から続ける。設計書を直す必要があるものは、項目を作らずに「設計書を直して承認し直す（/design-review、/approve）」と返す

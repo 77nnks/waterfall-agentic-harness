@@ -32,7 +32,7 @@ user-invocable: false
 
 | 工程 | 人が使う依頼 | 裏で動くもの |
 |---|---|---|
-| 準備（PCごと、ハーネスのリポジトリで） | `/setup` | `doctor.ps1`、`add-system.ps1`、`init-shared-knowledge.ps1`、`set-author.ps1` |
+| 準備（PCごと、ハーネスのリポジトリで） | `/setup` | `doctor.ps1`、`add-system.ps1`、`init-shared-knowledge.ps1` |
 | 案件の開始（ハーネスのリポジトリで） | `/new-project`（EC・UI のベースにする場所もここで答える） | `new-project.ps1 -Dir -System` |
 | 既存システムの場所 | `/systems` | `add-system.ps1` |
 | 設計 | 設計書HTMLを書き、`/design-review` | planner（design-check） |

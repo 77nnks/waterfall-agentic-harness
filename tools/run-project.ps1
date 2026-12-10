@@ -360,6 +360,7 @@ for ($i = 0; $i -le $MaxPlanAttempts; $i++) {
     $it = $null
     if (Test-Path -LiteralPath (Join-Path $Root $itRel)) { $it = ((& (Join-Path $PSScriptRoot 'check-it.ps1') -Path (Join-Path $Root $itRel) -Root $Root -AsJson) | Out-String) | ConvertFrom-Json }
     if ($it -and $it.ok -and $it.status -eq '作成済み') { Write-Output "  結合テスト項目：作成済み（$($it.summary.items) 項目）"; break }
+    if ($it -and $it.summary.questions -gt 0) { Write-Output "  注意: 結合テスト項目に要確認が $($it.summary.questions) 件あります。人が答える必要があるので、/it で答えてください（実装は続けます）"; break }
     if ($i -eq $MaxPlanAttempts) { Write-Output '  注意: 結合テスト項目が作成済みになりませんでした（実装は続けます。完了確認で未完了になります）'; break }
     Invoke-Agents @(New-Job -Step 'it' -WorkDir $Root)
     Save-Changes @('tasks') "[TASKS] $projectId の結合テスト項目"

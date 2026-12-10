@@ -105,19 +105,6 @@ if ($agentCmd -eq 'copilot') {
     else { Add-Result 'Copilot CLI の信頼' '注意' "$parent が信頼したフォルダにありません" "まとめ役（/run）はタスクの worktree（$((Split-Path -Leaf $Root))-worktrees）でも動きます。$parent でターミナルを開いて copilot を起動し、「このフォルダを記憶する」を選んでください（$cc の trusted_folders に入る）" }
 }
 
-# 修正コメント
-$cm = Join-Path $Root 'lint/change-marker.json'
-if (Test-Path -LiteralPath $cm) {
-    $cmc = (Read-Utf8File $cm) | ConvertFrom-Json
-    if ($cmc.enabled -eq $true) {
-        if ($cmc.note -match '仮') { Add-Result '修正コメントの書式' '注意' '仮の書式のままです' 'lint/change-marker.json の start / end / kinds / keepOldLines を現場の決まりに合わせてください' }
-        else { Add-Result '修正コメントの書式' 'OK' ([string]$cmc.start) }
-        $au = (Get-HarnessConfig $Root).author
-        if ($au) { Add-Result '担当者の名前' 'OK' $au }
-        else { Add-Result '担当者の名前' '注意' '修正コメントに入れる名前がありません' '/setup で担当者の名前を答えてください' }
-    } else { Add-Result '修正コメントのチェック' 'OK' '無効（lint/change-marker.json の enabled が false）' }
-}
-
 # Lint ルール
 $out = & (Join-Path $PSScriptRoot 'lint/test-rules.ps1') -Root $Root
 if ($LASTEXITCODE -eq 0) { Add-Result 'Lint ルールの検出テスト' 'OK' (@($out)[-1]) }

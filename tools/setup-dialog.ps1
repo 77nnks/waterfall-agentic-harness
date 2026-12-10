@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  初期セットアップの入力画面（Windows）。汎用ナレッジと担当者の名前を1つの画面で入力し、
+  初期セットアップの入力画面（Windows）。汎用ナレッジの置き場所を入力し、
   このリポジトリの .harness/ に保存する。既存システムの場所は案件ごとに違うので、ここでは扱わない（/new-project の入力画面で指定する）。
 .DESCRIPTION
   人は Copilot Chat の /setup で使う（operator が実行する）。画面を閉じるまで待ち、保存した内容を表示する。
@@ -8,10 +8,10 @@
 
   画面に出るもの（今の設定が最初から入っている）
     - 汎用ナレッジの置き場所（任意。案件のリポジトリの外。なければ作る）
-    - 担当者の名前（.c・.cpp の修正コメントに入る）
+  保存すると、Git のフックもまだなら有効にする。
 
   -ValuesFile を付けると画面を出さず、JSON の値で保存する（チャットで答えた値の保存と、テストに使う）
-    { "sharedKnowledge": "C:/dev/waterfall-knowledge", "author": "<担当者名>" }
+    { "sharedKnowledge": "C:/dev/waterfall-knowledge" }
 
   終了コード：0 保存した ／ 3 キャンセルした ／ 2 画面を出せない（Windows 以外など。チャットで答えてもらう）
 #>
@@ -28,7 +28,6 @@ function Get-CurrentValues {
     $cfg = Get-HarnessConfig $Root
     return [pscustomobject]@{
         sharedKnowledge = [string]$cfg.sharedKnowledge
-        author = [string]$cfg.author
     }
 }
 
@@ -41,10 +40,7 @@ function Save-Values {
         $o = & (Join-Path $PSScriptRoot 'init-shared-knowledge.ps1') -Path $sk -Root $Root 2>&1
         foreach ($l in @($o)) { Write-Output "汎用ナレッジ：$l" }
     }
-    # 担当者の名前
-    $au = ([string]$Values.author).Trim()
-    if ($au) { $null = & (Join-Path $PSScriptRoot 'set-author.ps1') -Name $au -Root $Root 2>&1; Write-Output "担当者の名前：$au" }
-    else { $notes += '注意: 担当者の名前がありません（修正コメントに入りません）' }
+    else { $notes += '汎用ナレッジ：設定しません（指摘は案件の中だけに残ります）' }
     # Git のフック（まだなら有効にする）
     $hp = (& git -C $Root config --get core.hooksPath 2>$null)
     if ($hp -ne '.githooks') {
@@ -85,7 +81,7 @@ $font = New-Object System.Drawing.Font('Yu Gothic UI', 10)
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'ハーネスの初期セットアップ'
 $form.Font = $font
-$form.Size = New-Object System.Drawing.Size(860, 260)
+$form.Size = New-Object System.Drawing.Size(860, 190)
 $form.StartPosition = 'CenterScreen'
 $form.TopMost = $true
 
@@ -111,23 +107,17 @@ $btSk.Text = '参照…'; $btSk.Location = New-Object System.Drawing.Point(724, 
 $btSk.Add_Click({ $p = Select-Folder $tbSk.Text; if ($p) { $tbSk.Text = $p } })
 $form.Controls.Add($btSk)
 
-New-Label '担当者の名前（.c・.cpp の修正コメントに入ります）' 84
-$tbAu = New-Object System.Windows.Forms.TextBox
-$tbAu.Location = New-Object System.Drawing.Point(16, 110); $tbAu.Size = New-Object System.Drawing.Size(300, 28); $tbAu.Text = $cur.author
-$form.Controls.Add($tbAu)
-
 
 $btOk = New-Object System.Windows.Forms.Button
-$btOk.Text = '保存する'; $btOk.Location = New-Object System.Drawing.Point(604, 160); $btOk.Size = New-Object System.Drawing.Size(110, 36)
+$btOk.Text = '保存する'; $btOk.Location = New-Object System.Drawing.Point(604, 90); $btOk.Size = New-Object System.Drawing.Size(110, 36)
 $btCancel = New-Object System.Windows.Forms.Button
-$btCancel.Text = 'キャンセル'; $btCancel.Location = New-Object System.Drawing.Point(718, 160); $btCancel.Size = New-Object System.Drawing.Size(110, 36)
+$btCancel.Text = 'キャンセル'; $btCancel.Location = New-Object System.Drawing.Point(718, 90); $btCancel.Size = New-Object System.Drawing.Size(110, 36)
 $btCancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
 $form.CancelButton = $btCancel
 $script:result = $null
 $btOk.Add_Click({
     $script:result = [pscustomobject]@{
         sharedKnowledge = $tbSk.Text
-        author = $tbAu.Text
     }
     $form.DialogResult = [System.Windows.Forms.DialogResult]::OK
     $form.Close()

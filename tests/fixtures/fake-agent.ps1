@@ -50,7 +50,7 @@ design: $design
             $ids = @([regex]::Matches([System.IO.File]::ReadAllText($tf, $enc), '(?ms)^## (T-\d+)[^\n]*\n(?:(?!^## ).)*?- 状態: 要確認') | ForEach-Object { $_.Groups[1].Value })
             if ($ids.Count -gt 0) { & (Join-Path $root 'tools/sync-design.ps1') -Path $tf -Confirm ($ids -join ',') -NoCommit | Out-Null }
         } elseif ($Prompt -match '工程: it') {
-            Write-Text (Join-Path $root "tasks/$pid_-it.md") "---`nproject: $pid_`ndesign: $design`nstatus: 作成済み`n---`n`n| ID | 設計項目 | 前提条件 | 手順 | 期待結果 | 参照した過去指摘 | 備考 |`n|---|---|---|---|---|---|---|`n| IT-001 | $dds | なし | 起動する | 動く |  |  |`n`n## 対応する項目がない設計項目`nなし`n"
+            Write-Text (Join-Path $root "tasks/$pid_-it.md") "---`nproject: $pid_`ndesign: $design`nstatus: 作成済み`n---`n`n| ID | 設計項目 | 観点 | 前提条件 | 手順 | 期待結果 | 参照した過去指摘 | 備考 |`n|---|---|---|---|---|---|---|---|`n| IT-001 | $dds | 変化 | なし | 起動する | 動く |  |  |`n| IT-002 | $dds | 非影響 | なし | 既存の操作をする | 従来どおり動く |  |  |`n`n## 対応する項目がない設計項目`nなし`n"
         }
     }
     'implementer' {

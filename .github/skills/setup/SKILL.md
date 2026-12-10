@@ -1,6 +1,6 @@
 ---
 name: setup
-description: 【人の操作】初期セットアップ（このPCで1回。入力画面で、汎用ナレッジと担当者名を入れる）
+description: 【人の操作】初期セットアップ（このPCで1回。入力画面で、汎用ナレッジの置き場所を入れる）
 disable-model-invocation: true
 ---
 この依頼は、人とのやり取りを**メインのエージェント**（人がチャットで話しているエージェント）が行い、スクリプトの実行だけを **operator** エージェントに任せます。
@@ -25,4 +25,4 @@ disable-model-invocation: true
    - 保存した：保存した内容と、診断の NG・注意とその直し方。エージェントのモデルIDの確認は、VS Code で `.github/agents/*.agent.md` の model の行を編集して補完を見る、と伝える。最後に「次は `/new-project` で案件を作る（既存システムの場所はそこで指定する）」と案内する
    - キャンセルした：何も変えていないと伝える
    - 画面を出せない：4 に進む
-4. 【メイン】画面を出せないときだけ、チャットで聞く（まとめて1回）：汎用ナレッジの置き場所（任意）と担当者の名前。答えを `.harness/setup-values.json`（形は `tools/setup-dialog.ps1` の説明のとおり）に書き、【operator】`tools/setup-dialog.ps1 -ValuesFile .harness/setup-values.json` と `tools/doctor.ps1` を実行してもらう。終わったら 3 と同じようにまとめる
+4. 【メイン】画面を出せないときだけ、チャットで聞く（まとめて1回）：汎用ナレッジの置き場所（任意。なくてもよい）。答えを `.harness/setup-values.json`（形は `tools/setup-dialog.ps1` の説明のとおり）に書き、【operator】`tools/setup-dialog.ps1 -ValuesFile .harness/setup-values.json` と `tools/doctor.ps1` を実行してもらう。終わったら 3 と同じようにまとめる

@@ -5,6 +5,8 @@
 .DESCRIPTION
   - frontmatter の project、design、status（作成中 / 作成済み）
   - 各項目のIDが IT-001 の形で重複していないか、設計項目IDが設計書にあるか、参照した過去指摘があるか
+  - 観点（変化 / 非影響 / 派生 / 条件 / 時系列）：決まった値か（警告）、非影響の項目が1件以上あるか（警告）
+  - 「## 要確認」に残っているもの（設計書にない・食い違う振る舞い）：status が作成中なら警告、作成済みならエラー
   - 設計書の詳細設計（DD-）のうち、どの項目にも対応していないもの
     （「## 対応する項目がない設計項目」にIDと理由を書いたものは除く。status が作成中なら警告、作成済みならエラー）
   結合テストの実施と結果の記録は、このハーネスの範囲外（次の工程で人が行う）。
@@ -51,6 +53,10 @@ for ($i = 0; $i -lt $bodyLines.Count; $i++) {
 }
 if (-not $header) { [void]$errors.Add('結合テスト項目の表（| ID | 設計項目 | … |）がありません') }
 
+$viewpoints = @('変化', '非影響', '派生', '条件', '時系列')
+$hasView = ($header -and $header -contains '観点')
+if ($header -and -not $hasView) { [void]$warnings.Add('表に「観点」の列がありません（変化 / 非影響 / 派生 / 条件 / 時系列。templates/integration-test.md）') }
+$nonImpact = 0
 $seen = @{}
 $covered = @{}
 foreach ($r in $rows) {
@@ -65,14 +71,32 @@ foreach ($r in $rows) {
         if ($designIds.Count -gt 0 -and -not $designIds.ContainsKey($d)) { [void]$errors.Add("$p 設計項目 $d が設計書にありません") }
     }
     foreach ($k in @('手順', '期待結果')) { if (-not $r[$k]) { [void]$errors.Add("$p ${k}が空です") } }
+    if ($hasView) {
+        $vs = @(([string]$r['観点']) -split '[、,/／\s]+' | Where-Object { $_ })
+        if ($vs.Count -eq 0) { [void]$warnings.Add("$p 観点が空です（$($viewpoints -join ' / ')）") }
+        foreach ($v in $vs) { if ($viewpoints -notcontains $v) { [void]$warnings.Add("$p 観点「$v」は $($viewpoints -join ' / ') のどれかにしてください") } }
+        if ($vs -contains '非影響') { $nonImpact++ }
+    }
     foreach ($f in [regex]::Matches([string]$r['参照した過去指摘'], '[FG]-\d+')) {
         if (-not $findingIds.ContainsKey($f.Value)) { [void]$errors.Add("$p 指摘 $($f.Value) がナレッジにありません") }
     }
 }
 
-# 対応する項目がない詳細設計
+if ($hasView -and $rows.Count -gt 0 -and $nonImpact -eq 0) { [void]$warnings.Add('観点が「非影響」の項目がありません（変わってはいけないものが変わらないことを、案件で1件以上確かめる）') }
+
+# 対応する項目がない詳細設計、要確認
 $excused = ''
-foreach ($s in (Get-MarkdownSections -Text $fm.Body -Level 2)) { if ($s.Title -match '対応する項目がない') { $excused = ($s.Lines -join "`n") } }
+$questions = @()
+foreach ($s in (Get-MarkdownSections -Text $fm.Body -Level 2)) {
+    if ($s.Title -match '対応する項目がない') { $excused = ($s.Lines -join "`n") }
+    if ($s.Title -match '^要確認') {
+        $questions = @($s.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -ne 'なし' -and $_ -notmatch '^<!--' })
+    }
+}
+if ($questions.Count -gt 0) {
+    $msg = "要確認が $($questions.Count) 件あります（設計書にない・食い違う振る舞い。人に聞いて、答えを項目にしてから消す）：$(($questions | ForEach-Object { $_ -replace '^[-*]\s*', '' }) -join ' / ')"
+    if ($status -eq '作成済み') { [void]$errors.Add($msg) } else { [void]$warnings.Add($msg) }
+}
 $designFile = $fm.Meta['design']
 $designName = $(if ($designFile) { [System.IO.Path]::GetFileName($designFile) } else { $null })
 foreach ($d in ($designIds.Keys | Sort-Object)) {
@@ -85,7 +109,7 @@ foreach ($d in ($designIds.Keys | Sort-Object)) {
 }
 
 if ($pending.Count -gt 0) { [void]$warnings.Add("未承認の設計項目（承認されたら結合テスト項目を作る）：$($pending -join ', ')") }
-$summary = [pscustomobject]@{ items = $rows.Count }
+$summary = [pscustomobject]@{ items = $rows.Count; questions = $questions.Count }
 if ($AsJson) {
     [pscustomobject]@{ ok = ($errors.Count -eq 0); status = $status; summary = $summary; errors = @($errors); warnings = @($warnings) } | ConvertTo-Json -Depth 4
 } else {

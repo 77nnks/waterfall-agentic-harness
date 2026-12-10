@@ -9,7 +9,7 @@
       lint/exclude.txt）は、なければコピーし、あれば残す
     - 空のフォルダ（knowledge/findings など）を作り、.gitignore に .harness/ を足す
   既にあるファイルは上書きしない。-Update を付けると、ハーネスのファイルだけを新しい版に置き換える
-  （ナレッジ、修正コメントの設定など、案件で書き換えたものは置き換えない）。
+  （ナレッジ、copilot-instructions.md など、案件で書き換えたものは置き換えない）。
 
   サンプル（samples/）、テスト（tests/）、ハーネス自身の README.md はコピーしない。
   マニュアル類は対象の docs/harness/ に置く。
@@ -42,7 +42,7 @@ $harnessItems = @(
 )
 # 案件で書き換えるファイル（なければコピー、あれば残す）
 $projectItems = @(
-    '.github/copilot-instructions.md', 'lint/change-marker.json'
+    '.github/copilot-instructions.md'
 )
 # マニュアル類（コピー先を変える）
 $docItems = @{
@@ -113,7 +113,7 @@ foreach ($k in ($kept | Select-Object -First 15)) { Write-Output "  残した: $
 if ($kept.Count -gt 15) { Write-Output "  …ほか $($kept.Count - 15) 件" }
 Write-Output ''
 Write-Output '次の手順（対象のリポジトリを VS Code で開き、Copilot Chat で頼む）：'
-Write-Output '  1. /setup で、このPCの設定（汎用ナレッジ、担当者名）と診断をする'
+Write-Output '  1. /setup で、このPCの設定（汎用ナレッジ）と診断をする'
 Write-Output '  2. .github/copilot-instructions.md を対象システムに合わせて書く'
 Write-Output '  3. 追加されたファイルを commit する（件名は [HARNESS] …）'
 exit 0

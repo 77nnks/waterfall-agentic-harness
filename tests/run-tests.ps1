@@ -66,10 +66,6 @@ Copy-Item (Join-Path $repo 'knowledge/rejected.md') (Join-Path $work 'knowledge/
 foreach ($d in @('docs', 'tasks', '01_変更前', '02_変更後')) { Copy-Item -Recurse -Path (Join-Path $repo "samples/$d") -Destination (Join-Path $work $d) }
 foreach ($d in @('findings', 'projects', 'inbox')) { Copy-Item -Recurse -Path (Join-Path $repo "samples/knowledge/$d") -Destination (Join-Path $work "knowledge/$d") }
 Set-Content -LiteralPath (Join-Path $work 'lint/exclude.txt') -Value '# なし'
-# 修正コメントのチェックは、専用のテスト（source format）でだけ有効にする
-$cmPath = Join-Path $work 'lint/change-marker.json'
-$cmOn = Read-Utf8File $cmPath
-Write-Utf8File $cmPath ($cmOn -replace '"enabled": true', '"enabled": false')
 Write-Utf8File (Join-Path $work '.gitignore') ".harness/`n"
 Invoke-Git $work init -q -b main
 Invoke-Git $work config user.email test@example.com
@@ -136,6 +132,19 @@ try {
     Write-Utf8File $itf ($noIt4 -replace 'status: 作成中', 'status: 作成済み')
     $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md') -WorkDir $work
     Assert ($r.Code -eq 1 -and $r.Out -match 'エラー: 設計項目 DD-004') '作成済みなら、対応する項目がない設計項目はエラー' $r.Out
+    $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md', '-AsJson') -WorkDir $work
+    Assert ($r.Out -notmatch '観点' -and $r.Out -notmatch '要確認') 'サンプルの結合テスト項目は、観点と要確認の警告が出ない' $r.Out
+    Write-Utf8File $itf (($itOrig -replace '\| 非影響 \|', '| 変化 |') -replace '\| IT-002 \| DD-002 \| 条件 \|', '| IT-002 | DD-002 | 例外 |')
+    $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md') -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -match '警告: 観点が「非影響」の項目がありません' -and $r.Out -match '観点「例外」') '非影響の項目がない、決まっていない観点は警告（止めない）' $r.Out
+    $q = $itOrig -replace '(## 要確認[^\n]*\n)なし', ('$1' + "- 設定サーバーが応答の途中で切れたときの動作が設計書にない")
+    Write-Utf8File $itf $q
+    $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md', '-AsJson') -WorkDir $work
+    $j = $r.Out | ConvertFrom-Json
+    Assert ($j.ok -and $j.summary.questions -eq 1 -and ($j.warnings -join ' ') -match '要確認が 1 件') '作成中なら、要確認の残りは警告' $r.Out
+    Write-Utf8File $itf ($q -replace 'status: 作成中', 'status: 作成済み')
+    $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md') -WorkDir $work
+    Assert ($r.Code -eq 1 -and $r.Out -match 'エラー: 要確認が 1 件') '作成済みなのに要確認が残っていればエラー' $r.Out
     Write-Utf8File $itf ($itOrig -replace 'status: 作成中', 'status: 実施済み')
     $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md') -WorkDir $work
     Assert ($r.Code -eq 1) '作成中・作成済み以外の status はエラー（実施はハーネスの範囲外）' $r.Out
@@ -282,7 +291,7 @@ try {
     Invoke-Git $work checkout -- 02_変更後/EC/src/config/loader.cpp
 
 
-    # ------------------------------------------------------------ ソースの形式（文字コード・改行・修正コメント）
+    # ------------------------------------------------------------ ソースの形式（文字コード・改行）
     Write-Output 'source format'
     $sjis = Get-Cp932Encoding
     $encBefore = Join-Path $work '01_変更前/EC/src/enc/a.cpp'
@@ -296,47 +305,26 @@ try {
     Invoke-Git $work commit -q -m '[HARNESS] enc' --no-verify
     $cs = Join-Path $tools 'lint/check-source.ps1'
     [System.IO.File]::WriteAllText($encAfter, ($encText -replace '0;', '1;'), (New-Object System.Text.UTF8Encoding($false)))
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    $r = Invoke-Script $cs @('-Scope', 'Changed') -WorkDir $work
     Assert ($r.Code -eq 1 -and $r.Out -match '\[文字コード\].*cp932.*utf8') 'Shift_JIS のファイルを UTF-8 で保存し直したら見つける' $r.Out
     [System.IO.File]::WriteAllText($encAfter, (($encText -replace '0;', '1;') -replace "`r`n", "`n"), $sjis)
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    $r = Invoke-Script $cs @('-Scope', 'Changed') -WorkDir $work
     Assert ($r.Code -eq 1 -and $r.Out -match '\[改行\].*crlf.*lf') 'CRLF を LF にしたら見つける' $r.Out
     [System.IO.File]::WriteAllText($encAfter, ($encText -replace '0;', '1;'), $sjis)
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
-    Assert ($r.Code -eq 0 -and $r.Out -match '無効') '文字コードと改行を保てば合格（修正コメントのチェックが無効のとき）' $r.Out
-    Write-Utf8File $cmPath $cmOn
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
-    Assert ($r.Code -eq 1 -and $r.Out -match 'a\.cpp:4: \[修正コメント\]') '修正コメントの外の変更を見つける（.cpp）' $r.Out
-    $marked = "// 設定の読み込み`r`nint Load()`r`n{`r`n// [MOD] 2026/12/06 P-SAMPLE テスト担当 START`r`n//     return 0;`r`n    return 1;`r`n// [MOD] 2026/12/06 P-SAMPLE テスト担当 END`r`n}`r`n"
-    [System.IO.File]::WriteAllText($encAfter, $marked, $sjis)
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
-    Assert ($r.Code -eq 0 -and $r.Out -match '有効') '修正コメントで囲めば合格（Shift_JIS のまま）' $r.Out
-    [System.IO.File]::WriteAllText($encAfter, ($marked -replace 'P-SAMPLE', 'P-OTHER'), $sjis)
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
-    Assert ($r.Code -eq 1 -and $r.Out -match '案件IDが P-SAMPLE ではありません') '修正コメントの案件IDの違いを見つける' $r.Out
-    [System.IO.File]::WriteAllText($encAfter, ($marked -replace '(?m)^// \[MOD\][^\r\n]*END\r\n', ''), $sjis)
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
-    Assert ($r.Code -eq 1 -and $r.Out -match 'END がありません') 'START だけで END がないものを見つける' $r.Out
-    [System.IO.File]::WriteAllText($encAfter, ($marked -replace '    return 1;', '    WaitForSingleObject(h, INFINITE); // 待つ'), $sjis)
+    $r = Invoke-Script $cs @('-Scope', 'Changed') -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -notmatch '修正コメント') '文字コードと改行を保てば合格（修正コメントの形はハーネスでは確かめない）' $r.Out
+    [System.IO.File]::WriteAllText($encAfter, ($encText -replace '    return 0;', '    WaitForSingleObject(h, INFINITE); // 待つ'), $sjis)
     $r = Invoke-Script (Join-Path $tools 'lint/run-lint.ps1') @('-Scope', 'Changed') -WorkDir $work
-    Assert ($r.Code -eq 1 -and $r.Out -match 'a\.cpp:6: \[L-001\]') '独自Lint が Shift_JIS のソースを読める' $r.Out
-    $hdrB = Join-Path $work '01_変更前/EC/src/enc/a.h'; $hdrA = Join-Path $work '02_変更後/EC/src/enc/a.h'
-    Write-Utf8File $hdrB "int Load();`n"; Write-Utf8File $hdrA "int Load();`nint Save();`n"
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
-    Assert ($r.Out -notmatch 'a\.h:\d+: \[修正コメント\]') 'ヘッダー（.h）には修正コメントを求めない' $r.Out
+    Assert ($r.Code -eq 1 -and $r.Out -match 'a\.cpp:4: \[L-001\]') '独自Lint が Shift_JIS のソースを読める' $r.Out
     $newF = Join-Path $work '02_変更後/EC/src/enc/b.cpp'
     [System.IO.File]::WriteAllText($newF, "// 新しいファイル`r`nint B() { return 0; }`r`n", (New-Object System.Text.UTF8Encoding($false)))
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    $r = Invoke-Script $cs @('-Scope', 'Changed') -WorkDir $work
     Assert ($r.Out -match 'b\.cpp:1: \[文字コード\] 新しいファイル') '新しいファイルが同じフォルダの既存のファイルと違う文字コードなら見つける' $r.Out
     [System.IO.File]::WriteAllText($newF, "// 新しいファイル`r`nint B() { return 0; }`r`n", $sjis)
-    $r = Invoke-Script $cs @('-Scope', 'Changed', '-Project', 'P-SAMPLE') -WorkDir $work
+    $r = Invoke-Script $cs @('-Scope', 'Changed') -WorkDir $work
     Assert ($r.Out -notmatch 'b\.cpp') '新しいファイルが同じフォルダのファイルに合わせていれば合格' $r.Out
     Remove-Item $newF
-    Remove-Item $hdrB, $hdrA
     Invoke-Git $work checkout -- 02_変更後/EC/src/enc/a.cpp
-    Write-Utf8File $cmPath ($cmOn -replace '"enabled": true', '"enabled": false')
-    $r = Invoke-Script (Join-Path $tools 'set-author.ps1') @('-Name', 'テスト担当') -WorkDir $work
-    Assert ($r.Code -eq 0 -and (Get-HarnessConfig $work).author -eq 'テスト担当') '担当者の名前を設定できる' ($r.Out + $r.Err)
 
     # ------------------------------------------------------------ preToolUse フック
     Write-Output 'pre-tool-use'
@@ -548,13 +536,13 @@ try {
     $installer = Join-Path $repo 'tools/install-harness.ps1'
     $r = Invoke-Script $installer @('-Target', $target) -WorkDir $repo
     Assert ($r.Code -eq 0) 'ハーネスを対象のリポジトリに入れられる' ($r.Out + $r.Err)
-    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/skills/impact/SKILL.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'lint/change-marker.json', 'templates/design-doc.html', 'templates/harness-config.json', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'docs/harness/user-guide.html', 'docs/harness/images/project-flow.svg', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
+    $must = @('AGENTS.md', '.github/hooks/harness.json', '.github/agents/planner.agent.md', '.github/skills/impact/SKILL.md', '.github/skills/harness-guide/SKILL.md', 'tools/run-checks.ps1', 'tools/check-complete.ps1', 'templates/design-doc.html', 'templates/harness-config.json', 'lint/rules/L-001.yaml', 'docs/harness/operation-manual.md', 'docs/harness/user-guide.html', 'docs/harness/images/project-flow.svg', 'knowledge/inbox/.gitkeep', 'tasks/.gitkeep')
     $missing = @($must | Where-Object { -not (Test-Path (Join-Path $target $_)) })
     Assert ($missing.Count -eq 0) '必要なファイルがコピーされる' ($missing -join ', ')
     Assert (-not (Test-Path (Join-Path $target 'samples')) -and -not (Test-Path (Join-Path $target 'tests'))) 'サンプルとテストはコピーしない'
     Assert ((Read-Utf8File (Join-Path $target '.gitignore')) -match '\.harness/') '.gitignore に .harness/ が入る'
     Write-Utf8File (Join-Path $target 'AGENTS.md') "書き換えた`n"
-    Write-Utf8File (Join-Path $target 'lint/change-marker.json') '{ "enabled": false, "note": "案件で書き換えた" }'
+    Write-Utf8File (Join-Path $target '.github/copilot-instructions.md') "案件で書き換えた`n"
     $r = Invoke-Script $installer @('-Target', $target) -WorkDir $repo
     Assert ((Read-Utf8File (Join-Path $target 'AGENTS.md')) -match '書き換えた' -and $r.Out -match '残した') 'もう一度入れても、既にあるファイルは上書きしない' $r.Out
     Write-Utf8File (Join-Path $target '.github/prompts/run.prompt.md') "old`n"
@@ -562,7 +550,7 @@ try {
     $r = Invoke-Script $installer @('-Target', $target, '-Update') -WorkDir $repo
     Assert ((Read-Utf8File (Join-Path $target 'AGENTS.md')) -notmatch '書き換えた') '-Update でハーネスのファイルを新しい版にする' $r.Out
     Assert (-not (Test-Path (Join-Path $target '.github/prompts')) -and (Test-Path (Join-Path $target '.github/skills/run/SKILL.md'))) '-Update で以前の版の依頼（プロンプトファイル）を片付け、スキルにする' $r.Out
-    Assert ((Read-Utf8File (Join-Path $target 'lint/change-marker.json')) -match '案件で書き換えた') '-Update でも案件で書き換えるファイルは残す'
+    Assert ((Read-Utf8File (Join-Path $target '.github/copilot-instructions.md')) -match '案件で書き換えた' -and -not (Test-Path (Join-Path $target 'lint/change-marker.json')) -and -not (Test-Path (Join-Path $target 'tools/set-author.ps1'))) '-Update でも案件で書き換えるファイルは残す（修正コメントの書式ファイルと担当者の設定は入らない）'
     Assert (-not (Test-Path (Join-Path $target 'lint/static-analysis.json')) -and -not (Test-Path (Join-Path $target 'tools/lint/run-static-analysis.ps1'))) '静的解析の仕組みは入らない'
     Assert (-not (Test-Path (Join-Path $target 'tools/build.ps1'))) 'ビルドの仕組みは入らない'
     $r = Invoke-Script (Join-Path $target 'tools/doctor.ps1') -WorkDir $target
@@ -749,12 +737,12 @@ try {
     $ecDir = Join-Path $tmp 'setup-src/EC'
     New-Item -ItemType Directory -Path $ecDir -Force | Out-Null
     $vf = Join-Path $tmp 'setup-values.json'
-    Write-Utf8File $vf (@{ sharedKnowledge = (Join-Path $tmp 'setup-knowledge'); author = '<担当者名>' } | ConvertTo-Json -Depth 5)
+    Write-Utf8File $vf (@{ sharedKnowledge = (Join-Path $tmp 'setup-knowledge') } | ConvertTo-Json -Depth 5)
     $sd = Join-Path (Split-Path -Parent $here) 'tools/setup-dialog.ps1'
     $r = Invoke-Script $sd @('-Root', $sr, '-ValuesFile', $vf) -WorkDir $sr
     $scfg = (Read-Utf8File (Join-Path $sr '.harness/config.json')) | ConvertFrom-Json
     $sl = Get-SystemList $sr
-    Assert ($r.Code -eq 0 -and $scfg.author -eq '<担当者名>' -and $scfg.sharedKnowledge -and $scfg.agent.maxParallel -eq 2 -and -not (Test-Path (Join-Path $sr '.harness/ng-words.txt')) -and @($sl | Where-Object Name -eq 'OLD').Count -eq 1 -and $r.Out -notmatch '既存システム') '初期セットアップは汎用ナレッジと担当者だけを保存し、既存システムやほかの設定は触らない（NGワードのファイルも作らない）' ($r.Out + $r.Err)
+    Assert ($r.Code -eq 0 -and -not $scfg.author -and $scfg.sharedKnowledge -and $scfg.agent.maxParallel -eq 2 -and -not (Test-Path (Join-Path $sr '.harness/ng-words.txt')) -and @($sl | Where-Object Name -eq 'OLD').Count -eq 1 -and $r.Out -notmatch '既存システム') '初期セットアップは汎用ナレッジだけを保存し、既存システムやほかの設定は触らない（NGワードのファイルも担当者名も作らない）' ($r.Out + $r.Err)
     Assert ((& git -C $sr config --get core.hooksPath) -eq '.githooks') '初期セットアップで Git のフックも有効にする'
     if (-not $IsWindows) {
         $r = Invoke-Script $sd @('-Root', $sr) -WorkDir $sr

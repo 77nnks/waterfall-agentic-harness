@@ -5,7 +5,7 @@
 .DESCRIPTION
   implementer はタスクの worktree で、修正したあとにこのスクリプトを実行し、出た注意を参考に直す。
     1. 独自Lint（tools/lint/run-lint.ps1 -Scope Branch）
-    2. ソースの形式（tools/lint/check-source.ps1 -Scope Branch。文字コード・改行が変わっていないか、修正コメントで囲まれているか）
+    2. ソースの形式（tools/lint/check-source.ps1 -Scope Branch。文字コード・改行が変わっていないか）
   静的解析（cppcheck など）とビルドはハーネスでは行わない。既存の仕組みで別に実行する。
   対象はタスクの統合ブランチ（.harness/current-task.json の baseBranch）からの変更。
   結果は合否ではなく注意として表示し、いつも 0 で終わる（作業を止めない）。

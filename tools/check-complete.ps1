@@ -11,7 +11,7 @@
     4. 完了したタスクすべてに、判定「合格」のレビュー結果がある
     5. 結合テスト項目（tasks/<案件ID>-it.md）が作成済みで、チェックが通る（実施は次の工程）
     6. すべての詳細設計（DD-）に、完了したタスクと結合テスト項目が対応している
-    7. 参考：案件の変更（01_変更前 と 02_変更後 で違う行）について、独自Lintの注意と、文字コード・改行・修正コメントの注意
+    7. 参考：案件の変更（01_変更前 と 02_変更後 で違う行）について、独自Lintの注意と、文字コード・改行の注意
 
   -Report を付けると、結果を tasks/<案件ID>-complete.md に書いて残す。
   -Merge を付けると、統合ブランチ release/<案件ID> を main に merge する。未完了の項目があっても、人が判断して実行したものとして merge する（表示だけ）。
@@ -119,12 +119,12 @@ if (-not $SkipChecks) {
         $c1 = $LASTEXITCODE
         $checkLog = @($l1)
         Add-Item '参考：独自Lint の注意' ($c1 -eq 0) @($l1 | Where-Object { $_ -match ':\d+: \[|^エラー' }) -Note
-        $srcArgs = @{ Root = $Root; Project = $projectId }
+        $srcArgs = @{ Root = $Root }
         if ($scopeArgs.Scope -eq 'BeforeAfter') { $srcArgs['Scope'] = 'BeforeAfter' } else { $srcArgs['Scope'] = 'Range'; $srcArgs['BaseRef'] = $scopeArgs.BaseRef }
         $l3 = @(& (Join-Path $PSScriptRoot 'lint/check-source.ps1') @srcArgs)
         $c3 = $LASTEXITCODE
         $checkLog += @($l3)
-        Add-Item '参考：ソースの形式（文字コード・改行・修正コメント）' ($c3 -eq 0) @($l3 | Where-Object { $_ -match ':\d+: \[' }) -Note
+        Add-Item '参考：ソースの形式（文字コード・改行）' ($c3 -eq 0) @($l3 | Where-Object { $_ -match ':\d+: \[' }) -Note
     }
 }
 
