@@ -71,7 +71,8 @@ design: $design
         $verdict = '合格'
         if ($id -eq 'T-002' -and $count -eq 1) { $verdict = '差し戻し' }
         if ($id -eq 'T-003' -and -not (Test-Path (Join-Path $root '.harness/fake-pass-T-003'))) { $verdict = '差し戻し' }
-        Write-Text (Join-Path $root "tasks/reviews/$id.md") "---`ntask: $id`n判定: $verdict`n---`n# レビュー結果`n"
+        $commit = & git -C $root rev-parse --verify "refs/heads/task/$id"
+        Write-Text (Join-Path $root "tasks/reviews/$id.md") "---`ntask: $id`ncommit: $commit`n判定: $verdict`n---`n# レビュー結果`n"
     }
 }
 exit 0

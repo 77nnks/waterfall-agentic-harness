@@ -316,17 +316,20 @@ function Get-DesignInfo {
         $fromIds = Split-IdList ($from -replace ',', ' ')   # Split-IdList は配列を返す（@() で包むと二重になる）
         $itemStatus = [regex]::Match($attrs, '\bdata-status\s*=\s*"([^"]*)"').Groups[1].Value
         $approvedHash = [regex]::Match($attrs, '\bdata-approved\s*=\s*"([^"]*)"').Groups[1].Value
-        # 中身のハッシュ（section の開始タグの行は含めない。承認の属性を書いても変わらない）
+        # 承認の属性を除き、設計項目ID、参照元と本文を承認対象にする。
         $body = @()
         for ($j = $i + 1; $j -lt $lines.Count; $j++) {
             if ($lines[$j] -match '</section>') { break }
             $l = $lines[$j].Trim()
             if ($l) { $body += $l }
         }
-        $hash = Get-TextHash ($body -join "`n")
+        $references = ($fromIds | Sort-Object -Unique) -join ','
+        $hash = Get-TextHash (@($id, $references) + $body -join "`n")
         $approval = '未承認'
-        if ($itemStatus -eq '承認済み' -or ($meta['status'] -eq '承認済み' -and -not $perItem)) {
-            $approval = $(if ($approvedHash -and $approvedHash -ne $hash) { '変更あり' } else { '承認済み' })
+        if ($itemStatus -eq '承認済み' -and $approvedHash) {
+            $approval = $(if ($approvedHash -eq $hash) { '承認済み' } else { '変更あり' })
+        } elseif ($meta['status'] -eq '承認済み' -and -not $perItem) {
+            $approval = '承認済み'    # 項目承認がなかった版の設計書は approve-design で移行する
         }
         $sections += [pscustomobject]@{ Id = $id; From = $fromIds; Heading = $heading; Line = $i + 1; ItemStatus = $itemStatus; ApprovedHash = $approvedHash; Hash = $hash; Approval = $approval }
     }
@@ -1003,6 +1006,22 @@ function Get-CurrentBranch {
     return ((& git -C $Root rev-parse --abbrev-ref HEAD 2>$null) | Select-Object -First 1)
 }
 
+function Get-TaskCommit {
+    param([string]$Root, [string]$TaskId)
+    $commit = & git -C $Root rev-parse --verify "refs/heads/task/$TaskId" 2>$null
+    if ($LASTEXITCODE -eq 0) { return [string]$commit }
+}
+
+function Get-TaskReview {
+    param([string]$Root, [string]$TaskId)
+    $path = Join-Path $Root "tasks/reviews/$TaskId.md"
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return }
+    $fm = Read-Frontmatter (Read-Utf8File $path)
+    $verdict = $fm.Meta['判定']
+    if (-not $verdict) { $verdict = Get-Field (Get-TextLines $fm.Body) '判定' }
+    return [pscustomobject]@{ Verdict = $verdict; Commit = [string]$fm.Meta['commit'] }
+}
+
 function Get-TaskWorktreePath {
     # タスクのブランチ task/<タスクID> の worktree のパス（なければ $null）
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$TaskId)
@@ -1012,6 +1031,52 @@ function Get-TaskWorktreePath {
         elseif ($l -eq "branch refs/heads/task/$TaskId") { return $cur }
     }
     return $null
+}
+
+function Write-TaskWorktreeInfo {
+    param([string]$Root, [string]$Worktree, $Task, [string]$TasksPath, [string]$Release)
+    $info = [pscustomobject]@{
+        taskId         = $Task.Id
+        title          = $Task.Title
+        tasksFile      = ConvertTo-RepoPath $TasksPath $Root
+        files          = @($Task.Files | ForEach-Object { ConvertTo-RepoPath $_ $Root })
+        escalationFile = "tasks/escalations/$($Task.Id).md"
+        baseBranch     = $Release
+    }
+    Write-Utf8File (Join-Path $Worktree '.harness/current-task.json') ($info | ConvertTo-Json -Depth 4)
+}
+
+function Update-TaskWorktreeForDesign {
+    param([string]$Root, $Task, [string]$TasksPath, [string]$Release)
+    $worktree = Get-TaskWorktreePath $Root $Task.Id
+    if (-not $worktree -or -not (Test-Path -LiteralPath $worktree -PathType Container)) { return }
+    $needsSource = $false
+    $after = (Get-AfterDir) + '/'
+    foreach ($file in $Task.Files) {
+        $path = ConvertTo-RepoPath $file $Root
+        if (-not $path -or -not $path.StartsWith($after, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $before = (Get-BeforeDir) + '/' + $path.Substring($after.Length)
+        foreach ($copy in @($path, $before)) {
+            & git -C $Root cat-file -e "${Release}:$copy" 2>$null
+            if ($LASTEXITCODE -ne 0) { continue }
+            & git -C $worktree cat-file -e "HEAD:$copy" 2>$null
+            if ($LASTEXITCODE -ne 0) { $needsSource = $true; break }
+        }
+        if ($needsSource) { break }
+    }
+    if ($needsSource) {
+        & git -C $worktree rev-parse -q --verify MERGE_HEAD | Out-Null
+        if ($LASTEXITCODE -eq 0) { throw "進行中の merge を片付けてから再確認してください：$worktree" }
+        if (@(& git -C $worktree status --porcelain).Count -gt 0) {
+            throw "最新のコピーを取り込むには worktree の作業中の変更を先に記録してください：$worktree"
+        }
+        & git -C $worktree merge --no-edit $Release 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            & git -C $worktree merge --abort 2>&1 | Out-Null
+            throw "最新のコピーを取り込めませんでした。worktree で $Release との競合を解消してから再確認してください：$worktree"
+        }
+    }
+    Write-TaskWorktreeInfo -Root $Root -Worktree $worktree -Task $Task -TasksPath $TasksPath -Release $Release
 }
 
 function Add-TaskMetricsRow {

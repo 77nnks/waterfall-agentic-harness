@@ -35,6 +35,7 @@ $designRel = $parsed.Meta['design']
 if (-not $designRel -or -not (Test-Path -LiteralPath (Join-Path $Root $designRel))) { Write-Output "エラー: 設計書 $designRel がありません。"; exit 1 }
 $approvals = Get-DesignApprovals (Join-Path $Root $designRel)
 
+$release = Get-ReleaseBranch $parsed.Meta['project']
 $changedItems = @($approvals.Values | Where-Object { $_.Approval -eq '変更あり' } | ForEach-Object { $_.Id } | Sort-Object)
 $text = Read-Utf8File $Path
 $write = ($Mark -or $Confirm.Count -gt 0)
@@ -47,6 +48,10 @@ foreach ($t in $parsed.Tasks) {
     $expected = (@($ids | ForEach-Object { "$_@$($approvals[$_].Hash)" }) -join ', ')
     if ($Confirm -contains $t.Id) {
         if (-not $reApproved) { $errors += "$($t.Id) の設計項目に、承認されていない（または承認後に変わった）ものがあります。人が /harness-approve で承認し直してから確認してください"; continue }
+        if ($t.Status -ne '完了' -and $t.PrevStatus -ne '完了') {
+            try { Update-TaskWorktreeForDesign -Root $Root -Task $t -TasksPath $Path -Release $release }
+            catch { $errors += "$($t.Id)：$($_.Exception.Message)"; continue }
+        }
         $text = Set-TaskFieldText -Text $text -TaskId $t.Id -Field '設計の確認' -Value $expected
         if ($t.Status -eq '要確認') {
             $back = $(if ($t.PrevStatus) { $t.PrevStatus } else { '未着手' })

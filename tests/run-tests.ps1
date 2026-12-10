@@ -170,8 +170,16 @@ try {
     $r = Invoke-Script (Join-Path $tools 'schedule-tasks.ps1') @('-Path', 'tasks/P-SAMPLE.md', '-CreateWorktrees') -WorkDir $work
     Assert ($r.Code -eq 1 -and $r.Out -match 'release/P-SAMPLE') '統合ブランチ以外では worktree を作らない' $r.Out
     Invoke-Git $work switch -q -c release/P-SAMPLE
-    $r = Invoke-Script (Join-Path $tools 'schedule-tasks.ps1') @('-Path', 'tasks/P-SAMPLE.md', '-CreateWorktrees') -WorkDir $work
     $wt = Join-Path $tmp 'repo-worktrees'
+    # 一時的な障害と、状態を記録する前に中断された既存 worktree の両方を扱える。
+    Invoke-Git $work worktree add -q -b task/T-003 (Join-Path $wt 'T-003')
+    $occupied = Join-Path $wt 'T-001'
+    Write-Utf8File (Join-Path $occupied 'keep.txt') '作業中のファイル'
+    $r = Invoke-Script (Join-Path $tools 'schedule-tasks.ps1') @('-Path', 'tasks/P-SAMPLE.md', '-CreateWorktrees') -WorkDir $work
+    $partial = (Get-TaskList (Join-Path $work 'tasks/P-SAMPLE.md')).Tasks
+    Assert ($r.Code -eq 1 -and $partial[0].Status -eq '未着手' -and $partial[2].Status -eq '実装中' -and (Test-Path (Join-Path $occupied 'keep.txt'))) '作成できる worktree は準備し、使用中の場所は保持する' ($r.Out + $r.Err)
+    Remove-Item -LiteralPath $occupied -Recurse
+    $r = Invoke-Script (Join-Path $tools 'schedule-tasks.ps1') @('-Path', 'tasks/P-SAMPLE.md', '-CreateWorktrees') -WorkDir $work
     Assert ($r.Code -eq 0) 'worktree を作れる' ($r.Out + $r.Err)
     Assert (Test-Path (Join-Path $wt 'T-001/.harness/current-task.json')) 'T-001 の worktree に current-task.json がある'
     Assert (Test-Path (Join-Path $wt 'T-003/02_変更後/EC/src/config/loader.cpp')) 'T-003 の worktree にソースがある'
@@ -274,6 +282,36 @@ try {
     $r = Invoke-Script (Join-Path $tools 'lint/run-lint.ps1') @('-Scope', 'All') -WorkDir $work
     Assert ($r.Code -eq 1 -and $r.Out -match '重複') '案件と汎用でルールIDが重複したら止める' $r.Out
     Remove-Item (Join-Path $shared 'lint/rules/L-001.yaml')
+
+    $proposal = Join-Path $work 'knowledge/inbox/KP-0004.md'
+    Write-Utf8File $proposal ((Read-Utf8File (Join-Path $repo 'samples/knowledge/inbox/KP-0001.md')) -replace 'KP-0001', 'KP-0004')
+    $proposalBefore = Read-Utf8File $proposal
+    $failingHooks = Join-Path $tmp 'failing-hooks'
+    $failingHook = Join-Path $failingHooks 'pre-commit'
+    Write-Utf8File $failingHook "#!/bin/sh`nexit 1`n"
+    if ([System.IO.Path]::DirectorySeparatorChar -eq '/') { & chmod +x $failingHook }
+    foreach ($destination in @($shared, $work)) {
+        Write-Utf8File (Join-Path $destination 'staged-note.txt') '別の作業のステージ済み変更'
+        Invoke-Git $destination add -- staged-note.txt
+    }
+    $sharedHead = & git -C $shared rev-parse HEAD
+    Invoke-Git $shared config core.hooksPath $failingHooks
+    $r = Invoke-Script (Join-Path $tools 'apply-knowledge.ps1') @('-Path', $proposal, '-Date', '2026-12-06', '-Commit') -WorkDir $work
+    Assert ($r.Code -eq 1 -and $r.Out -match '汎用ナレッジの反映に失敗' -and (Read-Utf8File $proposal) -eq $proposalBefore -and -not (Test-Path (Join-Path $shared 'findings/G-0003.md')) -and (& git -C $shared rev-parse HEAD) -eq $sharedHead -and @(& git -C $shared status --porcelain -- findings rejected.md).Count -eq 0) '共有側のコミットに失敗した場合は共有の変更を戻し、提案を未反映のまま保つ' ($r.Out + $r.Err)
+    Invoke-Git $shared config --unset core.hooksPath
+    Invoke-Git $work config core.hooksPath $failingHooks
+    $r = Invoke-Script (Join-Path $tools 'apply-knowledge.ps1') @('-Path', $proposal, '-Date', '2026-12-06', '-Commit') -WorkDir $work
+    Assert ($r.Code -eq 1 -and $r.Out -match '案件側の反映に失敗' -and (Read-Utf8File $proposal) -eq $proposalBefore -and (Test-Path (Join-Path $shared 'findings/G-0003.md'))) '共有側の成功後に案件側が失敗しても、同じ提案を再実行できる' ($r.Out + $r.Err)
+    Invoke-Git $work config --unset core.hooksPath
+    $sharedHead = & git -C $shared rev-parse HEAD
+    $r = Invoke-Script (Join-Path $tools 'apply-knowledge.ps1') @('-Path', $proposal, '-Date', '2026-12-06', '-Commit') -WorkDir $work
+    Assert ($r.Code -eq 0 -and (Read-Frontmatter (Read-Utf8File $proposal)).Meta['status'] -eq '判断済み' -and (& git -C $shared rev-parse HEAD) -eq $sharedHead -and -not (Test-Path (Join-Path $shared 'findings/G-0004.md'))) '再実行で案件側だけを確定し、汎用ナレッジを二重登録しない' ($r.Out + $r.Err)
+
+    foreach ($destination in @($shared, $work)) {
+        Assert ((& git -C $destination diff --cached --name-only -- staged-note.txt) -eq 'staged-note.txt') 'ナレッジの再試行でも無関係なステージ済みファイルを保つ'
+        Invoke-Git $destination reset -q -- staged-note.txt
+        Remove-Item -LiteralPath (Join-Path $destination 'staged-note.txt')
+    }
 
     # ------------------------------------------------------------ Lint
     Write-Output 'lint'
@@ -432,14 +470,35 @@ try {
     $r = Invoke-Script $integ @('-Path', 'tasks/P-SAMPLE.md') -WorkDir $work
     Assert ($r.Code -eq 0 -and $r.Out -match 'レビュー結果 tasks/reviews/T-001.md がない') 'レビュー結果がなければ統合しない' ($r.Out + $r.Err)
     New-Item -ItemType Directory -Path (Join-Path $work 'tasks/reviews') -Force | Out-Null
-    Write-Utf8File (Join-Path $work 'tasks/reviews/T-001.md') "---`ntask: T-001`n判定: 合格`n---`n# レビュー結果`n"
+    $review1 = Join-Path $work 'tasks/reviews/T-001.md'
+    $firstCommit = Get-TaskCommit $work 'T-001'
+    Write-Utf8File $review1 "---`ntask: T-001`ncommit: $firstCommit`n判定: 合格`n---`n"
+    Add-Content -LiteralPath (Join-Path $wt1 '02_変更後/EC/src/config/loader.cpp') -Value '// 合格後の変更' -Encoding UTF8
+    Invoke-Git $wt1 commit -q -am '[T-001] 合格後の変更' -m 'Refs: DD-001'
+    $r = Invoke-Script $integ @('-Path', 'tasks/P-SAMPLE.md', '-Task', 'T-001') -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -match '現在の先端と一致しません' -and (Read-Utf8File (Join-Path $work '02_変更後/EC/src/config/loader.cpp')) -notmatch '合格後の変更') '合格後のコミットは再レビューまで統合しない' $r.Out
+
+    $inScopeCommit = Get-TaskCommit $work 'T-001'
+    Write-Utf8File (Join-Path $wt1 'extra.txt') '範囲外のファイル'
+    Invoke-Git $wt1 add -- extra.txt
+    Invoke-Git $wt1 commit -qm '[T-001] 担当外の変更'
+    $outsideCommit = Get-TaskCommit $work 'T-001'
+    Write-Utf8File $review1 "---`ntask: T-001`ncommit: $outsideCommit`n判定: 合格`n---`n"
+    $r = Invoke-Script $integ @('-Path', 'tasks/P-SAMPLE.md', '-Task', 'T-001') -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -match '範囲外: T-001' -and -not (Test-Path (Join-Path $work 'extra.txt'))) '合格済みでも、担当外の差分は統合しない' $r.Out
+    Invoke-Git $wt1 reset --hard $inScopeCommit
+    Write-Utf8File $review1 "---`ntask: T-001`ncommit: $inScopeCommit`n判定: 合格`n---`n# レビュー結果`n"
+    Write-Utf8File (Join-Path $wt1 'keep.txt') '未コミットの作業'
     Write-Utf8File (Join-Path $work 'tasks/reviews/T-003.md') "---`ntask: T-003`n判定: 差し戻し`n---`n# レビュー結果`n"
     $r = Invoke-Script $integ @('-Path', 'tasks/P-SAMPLE.md') -WorkDir $work
     Assert ($r.Code -eq 0 -and $r.Out -match '統合: T-001') '合格したタスクを統合する' ($r.Out + $r.Err)
     Assert ($r.Out -match 'T-003（レビューの判定が「差し戻し」）') '差し戻しのタスクは統合しない' $r.Out
     $st = @{}; foreach ($t in (Get-TaskList (Join-Path $work 'tasks/P-SAMPLE.md')).Tasks) { $st[$t.Id] = $t.Status }
     Assert ($st['T-001'] -eq '完了') '統合したタスクの状態が完了になる'
-    Assert (-not (Test-Path $wt1)) '統合したタスクの worktree が片付く'
+    Assert ($r.Out -match 'worktree を削除できませんでした' -and (Test-Path (Join-Path $wt1 '.harness/current-task.json')) -and (Test-Path (Join-Path $wt1 'keep.txt'))) '片付けに失敗した worktree では作業とタスク設定を保持する' $r.Out
+    Remove-Item -LiteralPath (Join-Path $wt1 'keep.txt')
+    $r = Invoke-Script $integ @('-Path', 'tasks/P-SAMPLE.md', '-Task', 'T-001') -WorkDir $work
+    Assert ($r.Code -eq 0 -and -not (Test-Path $wt1)) '完了済みタスクの worktree の片付けを再試行できる' $r.Out
     & git -C $work show-ref --verify --quiet refs/heads/task/T-001
     Assert ($LASTEXITCODE -ne 0) '統合したタスクのブランチが片付く'
     Assert ((@(& git -C $work log --format=%s) -join "`n") -match 'Merge task/T-001') '統合ブランチに merge されている'
@@ -476,7 +535,8 @@ try {
     Assert ($mj.attempts -eq 2 -and $mj.passedAt -eq 2) '試行回数と合格した回が記録される'
     Invoke-Git $wt2 add -A
     Invoke-Git $wt2 commit -q -m '[T-002] 呼び出し元でタイムアウトを処理' -m 'Refs: DD-002'
-    Write-Utf8File (Join-Path $work 'tasks/reviews/T-002.md') "---`ntask: T-002`n判定: 合格`n---`n# レビュー結果`n"
+    $commit2 = Get-TaskCommit $work 'T-002'
+    Write-Utf8File (Join-Path $work 'tasks/reviews/T-002.md') "---`ntask: T-002`ncommit: $commit2`n判定: 合格`n---`n# レビュー結果`n"
     $r = Invoke-Script $integ @('-Path', 'tasks/P-SAMPLE.md', '-Task', 'T-002') -WorkDir $work
     Assert ($r.Code -eq 0 -and $r.Out -match '統合: T-002') 'T-002 を統合できる' ($r.Out + $r.Err)
     Assert ((Read-Utf8File $csvPath) -match 'T-002,完了,2,2,true') '統合すると試行の記録が tasks/metrics に集まる'
@@ -999,6 +1059,50 @@ try {
     Assert ($null -eq (Get-OrchestratorLock $pr)) '終わったまとめ役の印は無視する'
     Remove-Item (Join-Path $pr '.harness/run-project.lock')
 
+    # ------------------------------------------------------------ 進行中のタスクに対する設計変更
+    Write-Output 'active worktree design change'
+    $approve = Join-Path $pr 'tools/approve-design.ps1'
+    $sync = Join-Path $pr 'tools/sync-design.ps1'
+    Invoke-Script $approve @('-Path', $pdp, '-All') -WorkDir $pr | Out-Null
+    Invoke-Script $sync @('-Path', $ptf, '-Confirm', 'T-001,T-002') -WorkDir $pr | Out-Null
+    $r = Invoke-Script (Join-Path $pr 'tools/schedule-tasks.ps1') @('-Path', $ptf, '-CreateWorktrees') -WorkDir $pr
+    $active = Get-TaskWorktreePath $pr 'T-001'
+    Assert ($r.Code -eq 0 -and [bool]$active) '設計変更の前にタスクの worktree を作れる' ($r.Out + $r.Err)
+
+    $oldDesign = Read-Utf8File $pdp
+    $newRef = "<section id=`"BD-002`">`n<h2>BD-002 設定エラーの扱い</h2>`n<p>設定エラーを通知する。</p>`n</section>`n"
+    $withRef = $oldDesign -replace '</body>', "$newRef</body>"
+    Write-Utf8File $pdp $withRef
+    Invoke-Script $approve @('-Path', $pdp, '-Items', 'BD-002') -WorkDir $pr | Out-Null
+    $approvedDesign = Read-Utf8File $pdp
+    Write-Utf8File $pdp ($approvedDesign -replace '(<section id="DD-001"[^>]*data-from=")BD-001"', '${1}BD-002"')
+    $approval = (Get-DesignApprovals $pdp)['DD-001']
+    Assert ($approval.Approval -eq '変更あり' -and $approval.From -contains 'BD-002') '同じ本文でも参照元を変えると詳細設計は再承認が必要になる'
+    Invoke-Git $pr add -- $pdp
+    Invoke-Git $pr commit -qm '[DOCS] 設計の参照元を変更'
+    Invoke-Script $sync @('-Path', $ptf, '-Mark') -WorkDir $pr | Out-Null
+    Invoke-Script $approve @('-Path', $pdp, '-Items', 'DD-001') -WorkDir $pr | Out-Null
+    $newAfter = '02_変更後/EC/src/config/new-scope.cpp'
+    $newBefore = '01_変更前/EC/src/config/new-scope.cpp'
+    Write-Utf8File (Join-Path $pr $newBefore) "void Example() {}"
+    Write-Utf8File (Join-Path $pr $newAfter) "void Example() {}"
+    $fileRow = [regex]'\| EC/src/config/loader\.cpp[^\r\n]*'
+    Write-Utf8File $pfl ($fileRow.Replace((Read-Utf8File $pfl), ('$0' + "`n| EC/src/config/new-scope.cpp | 変更 | DD-001 | 設計変更 |"), 1))
+    $taskFileLine = [regex]'  - 02_変更後/EC/src/config/loader\.cpp'
+    $taskText = $taskFileLine.Replace((Read-Utf8File $ptf), ('$0' + "`n  - $newAfter"), 1)
+    Write-Utf8File $ptf ($taskText -replace '\[ \] タイムアウトする', '[ ] 最新の受け入れ条件')
+    Invoke-Git $pr add -- $newBefore $newAfter $pfl $ptf
+    Invoke-Git $pr commit -qm '[TASKS] 設計に合わせてタスクを更新'
+    $activeFile = Join-Path $active '02_変更後/EC/src/config/loader.cpp'
+    Add-Content -LiteralPath $activeFile -Value '// 作業中' -Encoding UTF8
+    $r = Invoke-Script $sync @('-Path', $ptf, '-Confirm', 'T-001') -WorkDir $pr
+    Assert ($r.Code -eq 1 -and (Get-TaskList $ptf).Tasks[0].Status -eq '要確認' -and (Read-Utf8File $activeFile) -match '作業中' -and -not (Test-Path (Join-Path $active $newAfter))) '新しいコピーを取り込めない間は作業中の変更を保護して要確認に残す' $r.Out
+    Invoke-Git $active commit -qam '[T-001] 作業中の変更を記録'
+    $r = Invoke-Script $sync @('-Path', $ptf, '-Confirm', 'T-001') -WorkDir $pr
+    $info = (Read-Utf8File (Join-Path $active '.harness/current-task.json')) | ConvertFrom-Json
+    $liveTask = (Get-TaskList (Join-Path (Get-MainWorktreeRoot $active) $info.tasksFile)).Tasks[0]
+    Assert ($r.Code -eq 0 -and $liveTask.Status -eq '実装中' -and $liveTask.Acceptance -contains '最新の受け入れ条件' -and $info.files -contains $newAfter -and (Test-Path (Join-Path $active $newBefore)) -and (Test-Path (Join-Path $active $newAfter)) -and (Read-Utf8File $activeFile) -match '作業中') '再確認で worktree の変更範囲とコピーが更新され、既存の作業を保持する' ($r.Out + $r.Err)
+
     # ------------------------------------------------------------ 実機での確認用の試し（samples/trial）
     Write-Output 'start-trial'
     $hcfg = (Read-Utf8File (Join-Path $hcopy '.harness/config.json')) | ConvertFrom-Json
@@ -1054,6 +1158,12 @@ try {
     Invoke-Git $work add 02_変更後/EC/src/config/loader.cpp
     $r = Invoke-Script $pc -WorkDir $work
     Assert ($r.Code -eq 0 -and $r.Out -match 'L-001') 'ステージした新しい違反は注意を出す（止めない）' $r.Out
+    $rule = Join-Path $work 'lint/rules/L-001.yaml'
+    $originalRule = Read-Utf8File $rule
+    Write-Utf8File $rule ($originalRule -replace 'severity: error', 'severity: warning')
+    $r = Invoke-Script $pc -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -match 'L-001.*warning') 'warning のみでも Git フックで報告し、コミットを止めない' $r.Out
+    Write-Utf8File $rule $originalRule
     Invoke-Git $work reset -q
     Invoke-Git $work checkout -- 02_変更後/EC/src/config/loader.cpp
     Write-Utf8File (Join-Path $work 'src/note.txt') "for client project`n"

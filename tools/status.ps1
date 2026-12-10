@@ -56,8 +56,12 @@ foreach ($f in $taskFiles) {
 
     $reviews = @{}
     foreach ($t in $parsed.Tasks) {
-        $rf = Join-Path $Root "tasks/reviews/$($t.Id).md"
-        if (Test-Path -LiteralPath $rf) { $reviews[$t.Id] = (Read-Frontmatter (Read-Utf8File $rf)).Meta['判定'] }
+        $review = Get-TaskReview $Root $t.Id
+        if (-not $review) { continue }
+        if ($t.Status -eq '実装中' -and ($review.Commit -or $review.Verdict -eq '合格')) {
+            if (-not $review.Commit -or $review.Commit -ne (Get-TaskCommit $Root $t.Id)) { continue }
+        }
+        $reviews[$t.Id] = $review.Verdict
     }
     $toIntegrate = @($parsed.Tasks | Where-Object { $_.Status -eq '実装中' -and $reviews[$_.Id] -eq '合格' } | ForEach-Object { $_.Id })
     $returned = @($parsed.Tasks | Where-Object { $_.Status -eq '実装中' -and $reviews[$_.Id] -eq '差し戻し' } | ForEach-Object { $_.Id })
