@@ -170,6 +170,7 @@
 | セットアップは設定ファイル1つ。既存システムは EC・UI のように場所も言語も別々に書ける。足りないものは注意だけ | `.harness/config.json`、`templates/harness-config.json`、`add-system.ps1 -Lang` |
 | まとめ役は残すが、注意では止まらず最後まで進める。未承認の設計項目のタスクは始めない（設計の承認は人のゲート） | `run-project.ps1`、`schedule-tasks.ps1` |
 | 完了確認は表示が中心。×（未完了）と △（参考の注意）を見て、人の判断で merge する | `check-complete.ps1` |
+| 結合テスト項目のレビューと漏れの記録（12月10日）：/it が観点ごとの一覧を返し、人が足した項目は備考に「人が追加」と書く。check-it と完了確認にその数を出し、propose-knowledge は人が足した項目を観点の漏れの候補にする。作り込んでよい範囲・足さない範囲、テストデータの作り方の優先順、計画と実施を分けることを運用マニュアルに置く。設計の原則に「前の工程で済んでいないかを見る」を足す | `check-it.ps1`、`check-complete.ps1`、`it`、`propose-knowledge`、`integration-test.md` |
 | 結合テスト項目の観点と要確認（12月10日）：影響範囲の正を影響調査の記録に、期待結果の根拠を設計書に限る。観点（変化・非影響・派生・条件・時系列）の列と、非影響1件以上の警告、「要確認」の節（設計書にない・食い違う振る舞い。作成済みならエラー、/run は注意を出して進む）を足す。reviewer は受け入れ条件を実装に合わせて読み替えない。実施の判定の目安（OK・NG・実行できなかった・要確認）を運用マニュアルに置く。参考：Qiita「QA の漏れを防ぐために影響範囲を設計書に持たせた」の考え方 | `check-it.ps1`、`integration-test.md`、`task-breakdown`、`it`、`reviewer.agent.md` |
 | 修正コメントの形を決めない（12月10日）：`lint/change-marker.json` と、START〜END で囲まれているかの専用チェック、担当者名の設定（`set-author.ps1`、入力画面の欄）をなくす。修正コメントは既存の書き方に合わせ、形（識別子）を確かめたいときは独自Lintのルールに足す（`lint/README.md` に例） | `check-source.ps1`、`setup-dialog.ps1`、`cpp.instructions.md`、`lint/README.md` |
 | NGワードの仕組みをなくす（12月9日）：運用しないため、pre-commit の NGワードの停止、`.harness/ng-words.txt`、入力画面の欄をなくす。Git のフックは注意だけになり、commit を止めるものはない | `pre-commit.ps1`、`setup-dialog.ps1`、`install-hooks.ps1`、`new-project.ps1` |

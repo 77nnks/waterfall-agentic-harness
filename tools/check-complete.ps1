@@ -86,6 +86,7 @@ if (Test-Path -LiteralPath $itPath) {
     $it = ($out | Out-String) | ConvertFrom-Json
     $detail = @($it.errors) + @($it.warnings)
     if ($it.status -ne '作成済み') { $detail = @("status: $($it.status)（作成済みではない）") + $detail }
+    if ($it.summary.items -gt 0) { $detail += "参考：$($it.summary.items) 項目のうち、人が追加した項目 $($it.summary.humanAdded)（備考に「人が追加」。多ければ観点の漏れを /knowledge で残す）" }
     Add-Item '結合テスト項目が作成済み' ($it.ok -and $it.status -eq '作成済み') $detail
     foreach ($l in (Get-TextLines (Read-Utf8File $itPath))) {
         if ($l -match '^\|\s*IT-\d+\s*\|\s*([^|]+)\|') { foreach ($d in (Split-IdList $Matches[1])) { $itCovered[$d] = $true } }

@@ -13,6 +13,7 @@ context: fork
 
 - 案件MD（`knowledge/projects/<案件ID>.md`、`templates/project-findings.md` の形式）
 - レビュー結果の「ナレッジ候補」
+- 結合テスト項目（`tasks/<案件ID>-it.md`）のうち、備考に「人が追加」とある項目（AI が拾えなかった観点。次の案件で設計書に書かれていない観点の手がかりになる）
 
 ## 手順
 

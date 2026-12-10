@@ -133,7 +133,11 @@ try {
     $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md') -WorkDir $work
     Assert ($r.Code -eq 1 -and $r.Out -match 'エラー: 設計項目 DD-004') '作成済みなら、対応する項目がない設計項目はエラー' $r.Out
     $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md', '-AsJson') -WorkDir $work
-    Assert ($r.Out -notmatch '観点' -and $r.Out -notmatch '要確認') 'サンプルの結合テスト項目は、観点と要確認の警告が出ない' $r.Out
+    $j = $r.Out | ConvertFrom-Json
+    Assert ((@($j.warnings) -join ' ') -notmatch '観点|要確認' -and $j.summary.byViewpoint.'非影響' -eq 1 -and $j.summary.humanAdded -eq 0) 'サンプルの結合テスト項目は、観点と要確認の警告が出ず、観点ごとの数を出す' $r.Out
+    Write-Utf8File $itf ($itOrig -replace '(\| IT-005 [^\n]*)\|  \|  \|', '$1|  | 人が追加 |')
+    $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md') -WorkDir $work
+    Assert ($r.Code -eq 0 -and $r.Out -match '人が追加：1' -and $r.Out -match '非影響 1') '人が追加した項目の数と、観点ごとの数を表示する' $r.Out
     Write-Utf8File $itf (($itOrig -replace '\| 非影響 \|', '| 変化 |') -replace '\| IT-002 \| DD-002 \| 条件 \|', '| IT-002 | DD-002 | 例外 |')
     $r = Invoke-Script (Join-Path $tools 'check-it.ps1') @('-Path', 'tasks/P-SAMPLE-it.md') -WorkDir $work
     Assert ($r.Code -eq 0 -and $r.Out -match '警告: 観点が「非影響」の項目がありません' -and $r.Out -match '観点「例外」') '非影響の項目がない、決まっていない観点は警告（止めない）' $r.Out
