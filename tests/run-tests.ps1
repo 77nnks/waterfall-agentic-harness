@@ -60,6 +60,8 @@ $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('harness-test-' + [guid]::Ne
 $work = Join-Path $tmp 'repo'
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 foreach ($d in @('tools', 'lint', '.githooks')) { Copy-Item -Recurse -Path (Join-Path $repo $d) -Destination (Join-Path $work $d) }
+# 案件のリポジトリと同じく .gitattributes を入れる（Windows の Git が 01_変更前・02_変更後 の改行を変えないように）
+Copy-Item (Join-Path $repo '.gitattributes') (Join-Path $work '.gitattributes')
 New-Item -ItemType Directory -Path (Join-Path $work 'knowledge') -Force | Out-Null
 Copy-Item (Join-Path $repo 'knowledge/categories.md') (Join-Path $work 'knowledge/')
 Copy-Item (Join-Path $repo 'knowledge/rejected.md') (Join-Path $work 'knowledge/')
@@ -75,6 +77,11 @@ Invoke-Git $work commit -q -m '[HARNESS] init' --no-verify
 $tools = Join-Path $work 'tools'
 
 try {
+    # ------------------------------------------------------------ gitattributes
+    Write-Output 'gitattributes'
+    $attr = @(& git -C $work check-attr text -- '01_変更前/EC/src/app/main.cpp' '02_変更後/EC/src/app/main.cpp')
+    Assert ($attr.Count -eq 2 -and @($attr | Where-Object { $_ -match ': text: unset$' }).Count -eq 2) '01_変更前・02_変更後 は Git に改行を変えさせない（Windows の core.autocrlf でも元の改行を保つ）' ($attr -join "`n")
+
     # ------------------------------------------------------------ check-tasks
     Write-Output 'check-tasks'
     $r = Invoke-Script (Join-Path $tools 'check-tasks.ps1') @('-Path', 'tasks/P-SAMPLE.md') -WorkDir $work
